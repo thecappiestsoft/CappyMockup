@@ -50,7 +50,7 @@ const MENUS = {
 };
 UI.contextMenu = (x, y, onEl, onScr) => {
   if (onEl) { const e = ED().sel1(); const scs = KM.P.screens; return UI.menuAt(x, y, [{ icon: '✏️', label: t('Edytuj tekst', 'Edit text'), key: 'Enter', on: () => e && ED().edit(e.id), disabled: !e || !KM.comp(e.type).edit }, { icon: '⧉', label: t('Duplikuj', 'Duplicate'), key: 'Ctrl+D', on: () => ED().duplicate() }, { icon: '📄', label: t('Kopiuj', 'Copy'), on: () => ED().copy() }, '-',
-    { head: t('Po kliknięciu przejdź do…', 'On click go to…') }, ...scs.filter(s => !e || KM.screenOf(e) !== s).slice(0, 8).map(s => ({ icon: e && e.link === s.id ? '✅' : '➡', label: s.name, on: () => KM.change(() => ED().selEls().forEach(z => { z.link = s.id; })) })), { icon: '↩', label: t('poprzedni ekran (wstecz)', 'previous screen (back)'), on: () => KM.change(() => ED().selEls().forEach(z => { z.link = '@back'; })) }, { icon: '✖', label: t('bez przejścia', 'no link'), on: () => KM.change(() => ED().selEls().forEach(z => { delete z.link; })) }, '-',
+    { head: t('Po kliknięciu…', 'On click…') }, ...scs.filter(s => !e || KM.screenOf(e) !== s).slice(0, 8).map(s => ({ icon: e && e.link === s.id ? '✅' : '➡', label: s.name, on: () => KM.change(() => ED().selEls().forEach(z => { z.link = s.id; })) })), { icon: '＋', label: t('nowy ekran…', 'new screen…'), on: () => UI.setAction(ED().selEls(), '@new') }, { icon: '↩', label: t('poprzedni ekran (wstecz)', 'previous screen (back)'), on: () => UI.setAction(ED().selEls(), '@back') }, { icon: '👁', label: t('pokaż / ukryj element…', 'show / hide element…'), on: () => { UI.setAction(ED().selEls(), '@toggle'); } }, { icon: '💬', label: t('pokaż komunikat…', 'show a message…'), on: () => UI.ask(t('Treść komunikatu', 'Message text'), t('Gotowe!', 'Done!'), v => { UI.setAction(ED().selEls(), '@msg'); KM.change(() => ED().selEls().forEach(z => { z.act.v = v; }), { merge: 'actv' }); }) }, { icon: '🌐', label: t('otwórz adres WWW…', 'open a web address…'), on: () => UI.ask(t('Adres strony', 'Web address'), 'https://', v => { UI.setAction(ED().selEls(), '@url'); KM.change(() => ED().selEls().forEach(z => { z.act.v = v; }), { merge: 'actv' }); }) }, { icon: '✖', label: t('bez akcji', 'no action'), on: () => UI.setAction(ED().selEls(), '') }, '-',
     { icon: '⏫', label: t('Na wierzch', 'Bring to front'), on: () => ED().order('front') }, { icon: '⏬', label: t('Na spód', 'Send to back'), on: () => ED().order('back') }, { icon: '🔗', label: t('Grupuj', 'Group'), on: () => ED().group(), disabled: ED().sel.size < 2 }, { icon: '🔒', label: t('Zablokuj / odblokuj', 'Lock / unlock'), on: () => ED().lock() }, { icon: '🗑', label: t('Usuń', 'Delete'), danger: true, on: () => ED().remove() }]); }
   if (onScr) { const sc = KM.scr(ED().selScr || ED().curScr); if (!sc) return; return UI.menuAt(x, y, [{ icon: '✏️', label: t('Zmień nazwę…', 'Rename…'), on: () => UI.ask(t('Nazwa ekranu', 'Screen name'), sc.name, v => v.trim() && KM.change(() => { sc.name = v.trim(); })) }, { icon: '▶', label: t('Ustaw jako ekran startowy', 'Set as start screen'), on: () => KM.change(() => { KM.P.start = sc.id; }) }, { icon: '👁', label: t('Podgląd od tego ekranu', 'Preview from here'), on: () => UI.preview(sc.id) }, { icon: '📋', label: t('Wklej', 'Paste'), on: () => ED().paste(), disabled: !KM.clip }, '-', { icon: '⧉', label: t('Duplikuj ekran', 'Duplicate screen'), on: () => ED().dupScreen(sc.id) }, { icon: '🗑', label: t('Usuń ekran', 'Delete screen'), danger: true, on: () => { ED().selectScreen(sc.id); ED().remove(); } }]); }
   UI.menuAt(x, y, [{ head: t('Dodaj ekran', 'Add screen') }, ...devItems(), '-', { icon: '📋', label: t('Wklej', 'Paste'), on: () => ED().paste(), disabled: !KM.clip }, { icon: '🔍', label: t('Pokaż wszystko', 'Fit all'), on: () => ED().fit(true) }]);
@@ -121,9 +121,27 @@ function propField(e, p) {
   return '';
 }
 function linkField(els) {
-  const e = els[0]; const sc = KM.screenOf(e); const v = els.every(x => x.link === e.link) ? e.link || '' : '?';
-  return `<div class="ins-sec link-sec"><div class="ins-h">🔗 ${t('Po kliknięciu (prototyp)', 'On click (prototype)')}</div><select data-link="1"><option value="">${t('— nic się nie dzieje —', '— nothing happens —')}</option>${KM.P.screens.filter(s => s !== sc).map(s => `<option value="${s.id}"${v === s.id ? ' selected' : ''}>➡ ${esc(s.name)}</option>`).join('')}<option value="@back"${v === '@back' ? ' selected' : ''}>↩ ${t('wróć do poprzedniego ekranu', 'go back')}</option></select>${KM.P.screens.length < 2 ? `<small class="hint">${t('Dodaj drugi ekran, aby łączyć je przyciskami.', 'Add a second screen to link screens with buttons.')}</small>` : ''}</div>`;
+  const e = els[0]; const sc = KM.screenOf(e); const same = (x, y) => (x.link || '') === (y.link || '') && JSON.stringify(x.act || null) === JSON.stringify(y.act || null);
+  const all = els.every(x => same(x, e)); const v = !all ? '?' : e.act ? '@' + e.act.k : e.link || '';
+  const others = sc ? KM.elsOf(sc).filter(x => !els.includes(x)) : [];
+  const opt = (val, lbl) => `<option value="${val}"${v === val ? ' selected' : ''}>${lbl}</option>`;
+  let h = `<div class="ins-sec link-sec"><div class="ins-h">⚡ ${t('Po kliknięciu (prototyp)', 'On click (prototype)')}</div><select data-link="1">${opt('', t('— nic się nie dzieje —', '— nothing happens —'))}<optgroup label="${t('Przejdź do ekranu', 'Go to screen')}">${KM.P.screens.filter(s => s !== sc).map(s => opt(s.id, '➡ ' + esc(s.name))).join('')}${opt('@new', '＋ ' + t('nowy ekran…', 'new screen…'))}${opt('@back', '↩ ' + t('poprzedni ekran (wstecz)', 'previous screen (back)'))}</optgroup><optgroup label="${t('Inne akcje', 'Other actions')}">${opt('@toggle', '👁 ' + t('pokaż / ukryj element', 'show / hide element'))}${opt('@msg', '💬 ' + t('pokaż komunikat', 'show a message'))}${opt('@url', '🌐 ' + t('otwórz adres WWW', 'open a web address'))}</optgroup></select>`;
+  if (all && e.act && e.act.k === 'url') h += `<label class="fld"><span class="pl">${t('Adres', 'Address')}</span><input data-actv="1" value="${esc(e.act.v || '')}" placeholder="https://…"></label>`;
+  if (all && e.act && e.act.k === 'msg') h += `<label class="fld"><span class="pl">${t('Treść komunikatu', 'Message text')}</span><input data-actv="1" value="${esc(e.act.v || '')}"></label>`;
+  if (all && e.act && e.act.k === 'toggle') h += `<label class="fld"><span class="pl">${t('Który element pokazać / ukryć', 'Element to show / hide')}</span><select data-actv="1"><option value="">—</option>${others.map(x => `<option value="${x.id}"${e.act.v === x.id ? ' selected' : ''}>${esc(KM.io.elLabel(x))}${x.startHidden ? ' 🙈' : ''}</option>`).join('')}</select></label>${e.act.v && KM.el(e.act.v) && !KM.el(e.act.v).startHidden ? `<button class="btn sm" data-act="mkhidden">🙈 ${t('Ukryj ten element na starcie', 'Hide that element at start')}</button>` : ''}`;
+  if (all && KM.isClick(e)) {
+    h += `<div class="fld"><span class="pl">✨ ${t('Podświetlenie po najechaniu', 'Hover highlight')}</span><div class="seg wrap">${Object.entries(KM.FX).map(([k, f]) => `<button class="${(e.fx || 'glow') === k ? 'on' : ''}" data-fx="${k}">${esc(f())}</button>`).join('')}</div></div>`;
+    h += `<details class="css-box"${e.css || e.hover ? ' open' : ''}><summary>🎨 ${t('Własny CSS', 'Custom CSS')}</summary><label class="fld"><span class="pl">${t('Zawsze', 'Always')}</span><textarea data-css="css" rows="2" spellcheck="false" placeholder="cursor: pointer; border-radius: 12px;">${esc(e.css || '')}</textarea></label><label class="fld"><span class="pl">${t('Po najechaniu', 'On hover')} <code>:hover</code></span><textarea data-css="hover" rows="2" spellcheck="false" placeholder="transform: rotate(-2deg); box-shadow: 0 0 12px gold;">${esc(e.hover || '')}</textarea></label><small class="hint">${t('Działa w podglądzie ▶, w eksporcie prototypu i w kodzie HTML+CSS.', 'Works in ▶ preview, in the prototype export and in the HTML+CSS code.')}</small></details>`;
+  }
+  h += `<label class="chk"><input type="checkbox" data-sh="1"${els.every(x => x.startHidden) ? ' checked' : ''}> 🙈 ${t('Ukryty na starcie (pokaże go akcja „pokaż / ukryj”)', 'Hidden at start (shown by a “show / hide” action)')}</label>`;
+  return h + '</div>';
 }
+/** zmiana akcji z listy */
+UI.setAction = (els, v) => {
+  const sc = KM.screenOf(els[0]);
+  if (v === '@new') { const dev = sc ? sc.device : 'phone'; const pos = KM.nextScreenPos(dev); const ns = KM.newScreen(KM.DEV[dev].name() + ' ' + (KM.P.screens.length + 1), dev, pos.x, pos.y); KM.change(() => { KM.P.screens.push(ns); els.forEach(e => { e.link = ns.id; delete e.act; }); }); UI.toast('＋ ' + t(`Utworzono ekran „${ns.name}” – kliknięcie przeniesie do niego.`, `Created screen “${ns.name}” – a click goes there.`)); return; }
+  KM.change(() => els.forEach(e => { delete e.link; delete e.act; if (!v) return; if (v === '@url') e.act = { k: 'url', v: 'https://' }; else if (v === '@msg') e.act = { k: 'msg', v: t('Gotowe!', 'Done!') }; else if (v === '@toggle') e.act = { k: 'toggle', v: '' }; else e.link = v; }));
+};
 UI.renderSide = () => {
   const el = $('#insp'); const ed = ED(); const els = ed.selEls();
   if (els.length === 1) {
@@ -166,6 +184,8 @@ function sideEvents() {
     if (a === 'dup') ed.duplicate(); if (a === 'front') ed.order('front'); if (a === 'back') ed.order('back'); if (a === 'lock') ed.lock(); if (a === 'ungroup') ed.ungroup(); if (a === 'group') ed.group(); if (a === 'del') ed.remove();
     if (a === 'img') { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { if (!i.files[0]) return; const url = await KM.readFileAs(i.files[0], 'url'); ed.setP('src', url, els); }; i.click(); }
     if (a === 'noimg') ed.setP('src', null, els);
+    if (a === 'mkhidden') { const x = KM.el(els[0].act.v); if (x) KM.change(() => { x.startHidden = true; }); }
+    if (d.fx) KM.change(() => els.forEach(e => { if (d.fx === 'glow') delete e.fx; else e.fx = d.fx; }));
     if (a === 'sprev') UI.preview(ed.selScr); if (a === 'sdup') ed.dupScreen(ed.selScr); if (a === 'sexp') UI.exportDlg('png');
   });
   el.addEventListener('input', ev => {
@@ -176,7 +196,10 @@ function sideEvents() {
     if (i.dataset.s) { const sc = KM.scr(ed.selScr); if (!sc) return; KM.change(() => { sc[i.dataset.s] = i.dataset.num ? Math.max(60, +i.value || 60) : i.value; }, { merge: 's' + i.dataset.s + sc.id }); if (i.dataset.s === 'name') UI.renderLeft(); return; }
     if (i.dataset.pp) { KM.change(() => { KM.P[i.dataset.pp] = i.dataset.num ? Math.max(2, Math.min(64, +i.value || 8)) : i.checked; }, { merge: 'pp' + i.dataset.pp }); return; }
     if (i.dataset.start) { KM.change(() => { KM.P.start = i.checked ? ed.selScr : (KM.P.screens.find(s => s.id !== ed.selScr) || {}).id || ed.selScr; }); return; }
-    if (i.dataset.link) { KM.change(() => els.forEach(e => { if (i.value) e.link = i.value; else delete e.link; })); return; }
+    if (i.dataset.link) { UI.setAction(els, i.value); return; }
+    if (i.dataset.actv) { KM.change(() => els.forEach(e => { if (e.act) e.act.v = i.value; }), { merge: 'actv' }); return; }
+    if (i.dataset.css) { KM.change(() => els.forEach(e => { if (i.value.trim()) e[i.dataset.css] = i.value; else delete e[i.dataset.css]; }), { merge: 'css' + i.dataset.css }); return; }
+    if (i.dataset.sh) { KM.change(() => els.forEach(e => { if (i.checked) e.startHidden = true; else delete e.startHidden; })); return; }
   });
 }
 /* ---------- status ---------- */
@@ -191,27 +214,41 @@ UI.preview = (from) => {
   if (ED().editing) ED().commitEdit(); UI.previewing = true; pHist = []; document.body.classList.add('previewing');
   const box = $('#preview'); box.style.display = 'flex';
   box.querySelector('.pv-sel').innerHTML = KM.P.screens.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
-  showP(from || KM.P.start || KM.P.screens[0].id);
+  pShown = new Set(); showP(from || KM.P.start || KM.P.screens[0].id, false);
+};
+let pShown = new Set();
+/** warstwa interaktywna: element jako osobny obrazek w pozycji %, z efektem CSS */
+UI.liveLayer = (sc, fb, pad, W, H, shown) => {
+  const live = KM.liveEls(sc, shown); let css = '';
+  const html = live.map(e => { const f = KM.fxCSS(e); const clk = KM.isClick(e); if (clk) css += `#h_${e.id}{${f.base}}#h_${e.id}:hover{${f.hover}}#h_${e.id}:active{${f.active}}`; const go = e.act ? `data-act="${e.act.k}" data-v="${esc(e.act.v || '')}"` : `data-go="${esc(e.link || '')}"`;
+    return `<${clk ? 'a' : 'div'} class="${clk ? 'hot' : 'live'}" id="h_${e.id}" ${clk ? go : ''} title="${esc(clk ? KM.actLabel(e) : '')}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></${clk ? 'a' : 'div'}>`; }).join('');
+  return { html, css, ids: new Set(KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).map(e => e.id)) };
 };
 function showP(id, push) {
-  const sc = KM.scr(id); if (!sc) return; if (push && pCur) pHist.push(pCur); pCur = id;
+  const sc = KM.scr(id); if (!sc) return; if (push !== undefined) { if (push && pCur) pHist.push(pCur); if (pCur !== id) pShown = new Set(); } pCur = id;
   const pad = 20; const fb = KM.frameBox(sc); const W = fb.w + pad * 2, H = fb.h + pad * 2;
-  const hots = KM.elsOf(sc).filter(e => e.link && (e.link === '@back' || KM.scr(e.link))).map(e => `<a class="hot" data-go="${e.link}" title="${esc(KM.io.linkName(e))}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"></a>`).join('');
-  const st = $('#preview .pv-stage'); st.innerHTML = `<div class="pv-wrap" style="aspect-ratio:${W}/${H}">${KM.screenSVG(sc, { frame: true, pad, bg: '' })}${hots}</div>`;
-  const r = st.getBoundingClientRect(); const k = Math.min((r.width - 20) / W, (r.height - 20) / H); const wrap = st.firstElementChild; wrap.style.width = W * k + 'px'; wrap.style.height = H * k + 'px';
+  const L = UI.liveLayer(sc, fb, pad, W, H, pShown);
+  const st = $('#preview .pv-stage'); st.innerHTML = `<style>${L.css}</style><div class="pv-wrap" style="aspect-ratio:${W}/${H}">${KM.screenSVG(sc, { frame: true, pad, bg: '', hide: L.ids })}${L.html}<div class="pv-msg"></div></div>`;
+  const r = st.getBoundingClientRect(); const k = Math.min((r.width - 20) / W, (r.height - 20) / H); const wrap = st.querySelector('.pv-wrap'); wrap.style.width = W * k + 'px'; wrap.style.height = H * k + 'px';
   $('#preview .pv-sel').value = id; $('#preview .pv-back').disabled = !pHist.length;
-  $('#preview .pv-info').textContent = `${KM.P.screens.indexOf(sc) + 1} / ${KM.P.screens.length} · ${KM.elsOf(sc).filter(e => e.link).length} ${t('klikalnych elementów', 'clickable elements')}`;
+  $('#preview .pv-info').textContent = `${KM.P.screens.indexOf(sc) + 1} / ${KM.P.screens.length} · ${KM.elsOf(sc).filter(KM.isClick).length} ${t('klikalnych elementów', 'clickable elements')}`;
 }
-UI.previewBack = () => { if (pHist.length) showP(pHist.pop(), false); };
+function runAct(a) {
+  const k = a.dataset.act, v = a.dataset.v;
+  if (k === 'url') { if (v && /^https?:\/\//i.test(v)) window.open(v, '_blank', 'noopener'); else UI.toast('🌐 ' + (v || '?')); }
+  if (k === 'msg') { const m = $('#preview .pv-msg'); m.textContent = v; m.classList.remove('on'); void m.offsetWidth; m.classList.add('on'); }
+  if (k === 'toggle') { if (pShown.has(v)) pShown.delete(v); else pShown.add(v); const el = KM.el(v); if (el && !el.startHidden) { /* zwykły element – ukrywanie */ } showP(pCur); }
+}
+UI.previewBack = () => { if (pHist.length) { pShown = new Set(); showP(pHist.pop(), false); } };
 UI.endPreview = () => { UI.previewing = false; document.body.classList.remove('previewing'); $('#preview').style.display = 'none'; if (pCur && KM.scr(pCur)) { ED().curScr = pCur; } };
 UI.previewKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); UI.endPreview(); } else if (ev.key === 'Backspace' || ev.key === 'ArrowLeft') { ev.preventDefault(); UI.previewBack(); } };
 function previewEvents() {
   const box = $('#preview');
-  box.addEventListener('click', ev => { const a = ev.target.closest('.hot'); if (a) { ev.preventDefault(); const g = a.dataset.go; if (g === '@back') UI.previewBack(); else showP(g, true); return; }
+  box.addEventListener('click', ev => { const a = ev.target.closest('.hot'); if (a) { ev.preventDefault(); if (a.dataset.act) return runAct(a); const g = a.dataset.go; if (g === '@back') UI.previewBack(); else if (g) showP(g, true); return; }
     if (ev.target.closest('.pv-back')) return UI.previewBack(); if (ev.target.closest('.pv-x')) return UI.endPreview();
     if (ev.target.closest('.pv-wrap')) { box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 550); } });
   box.querySelector('.pv-sel').addEventListener('change', ev => showP(ev.target.value, true));
-  window.addEventListener('resize', () => { if (UI.previewing && pCur) showP(pCur, false); });
+  window.addEventListener('resize', () => { if (UI.previewing && pCur) showP(pCur); });
 }
 
 /* ---------- eksport ---------- */

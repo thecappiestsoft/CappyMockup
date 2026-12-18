@@ -43,7 +43,15 @@ Styl zmienia się jednym kliknięciem dla całego projektu.
 - Cofanie i ponawianie, autozapis, lista ostatnich projektów.
 
 ### Prototyp
-- W sekcji **„Po kliknięciu”** łączysz dowolny element z innym ekranem albo z akcją „wstecz”. Strzałki pokazują przejścia między ekranami na obszarze roboczym.
+- W sekcji **„⚡ Po kliknięciu”** (albo z menu pod prawym przyciskiem myszy) wybierasz, co robi element:
+  - **przejście do ekranu** z listy wszystkich ekranów, także do **＋ nowego ekranu**, który powstaje od razu,
+  - **wstecz**, czyli powrót do poprzedniego ekranu,
+  - **pokaż / ukryj element**, np. dzwonek otwierający listę powiadomień; element zaznaczony jako **🙈 „Ukryty na starcie”** pojawia się dopiero po kliknięciu,
+  - **pokaż komunikat** w dymku,
+  - **otwórz adres WWW** w nowej karcie.
+- Elementy klikalne mają na obszarze roboczym przerywaną ramkę i znaczek ⚡. W podglądzie **podświetlają się po najechaniu**. Efekt wybierasz sam: blask, uniesienie, powiększenie, rozjaśnienie, ramka albo brak.
+- **🎨 Własny CSS**: dla elementu klikalnego wpisujesz zwykłe reguły CSS na stałe i osobno dla `:hover`. Działają w podglądzie, w eksporcie prototypu i w kodzie HTML + CSS.
+- Strzałki pokazują przejścia między ekranami na obszarze roboczym.
 - **▶ Podgląd (F5)** pokazuje ekrany na pełnym oknie. Kliknięcia przechodzą między ekranami, a kliknięcie obok podświetla obszary klikalne.
 
 ## Zapis, eksport i druk
@@ -62,7 +70,7 @@ Styl zmienia się jednym kliknięciem dla całego projektu.
 ## Gotowe przykłady
 - aplikacja mobilna z 3 połączonymi ekranami (logowanie → start → profil);
 - sklep internetowy (strona produktu);
-- panel nauczyciela z wykresami i tabelą;
+- panel nauczyciela z wyborem daty, wykresami i tabelą; dzwonek otwiera listę powiadomień, a karty i awatar pokazują komunikaty;
 - formularz zapisu z ekranem podziękowania;
 - strona szkoły;
 - menu gry w stylu szkicu, z ekranem opcji;
@@ -103,7 +111,7 @@ Czysty JavaScript bez bibliotek i bez kroku budowania.
 - `js/io.js`: eksporty (w tym prototyp i kod HTML+CSS), import, druk
 - `js/ui.js`: menu, paleta z miniaturami, ekrany, warstwy, właściwości, podgląd prototypu, okna
 - `js/app.js`: start, zapis i odczyt, autozapis
-- `tools/test.py`: testy w Chromium (Playwright): wszystkie elementy w 4 stylach, przykłady, mysz (paleta, przesuwanie, rozmiar, ramka, Alt), edycja, ekrany, prototyp, schowek, grupy, druk czarno-biały, wszystkie eksporty (także działanie wyeksportowanego prototypu i kodu), ponowne otwarcie, LibreOffice
+- `tools/test.py`: testy w Chromium (Playwright): wszystkie elementy w 4 stylach, przykłady, mysz (paleta, przesuwanie, rozmiar, ramka, Alt), edycja, ekrany, prototyp (akcje, ukrywanie, podświetlenie, własny CSS), schowek, grupy, druk czarno-biały, wszystkie eksporty (także działanie wyeksportowanego prototypu i kodu), ponowne otwarcie, LibreOffice
 - `tools/bundle.js`: wersja w jednym pliku `dist/KapiMockup.html`
 
 ```

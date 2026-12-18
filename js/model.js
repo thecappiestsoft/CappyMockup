@@ -36,6 +36,7 @@ KM.normalize = P => {
   P.screens = P.screens.filter(s => s && isFinite(s.x)).map(s => Object.assign(KM.newScreen(s.name, s.device || 'free'), s, { id: String(s.id || uid('s')) }));
   P.els = P.els.filter(e => e && KM.C[e.type] && isFinite(e.x)).map(e => Object.assign({ p: {} }, e, { id: String(e.id || uid('e')), p: Object.assign(KM.comp(e.type).d ? KM.comp(e.type).d() : {}, e.p || {}) }));
   const ids = new Set(P.screens.map(s => s.id)); for (const e of P.els) if (e.link && e.link !== '@back' && !ids.has(e.link)) delete e.link;
+  const eids = new Set(P.els.map(e => e.id)); for (const e of P.els) if (e.act && (!['url', 'msg', 'toggle'].includes(e.act.k) || e.act.k === 'toggle' && e.act.v && !eids.has(e.act.v))) delete e.act;
   if (!ids.has(P.start)) P.start = P.screens[0] ? P.screens[0].id : '';
   return P;
 };

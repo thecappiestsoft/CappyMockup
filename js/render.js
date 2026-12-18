@@ -3,11 +3,35 @@
 (function () {
 const { t, esc, F } = KM;
 
+/* ---------- interakcje prototypu: akcje i efekty po najechaniu ---------- */
+KM.isClick = e => !!(e && (e.link || e.act));
+KM.FX = { glow: () => t('blask', 'glow'), lift: () => t('uniesienie', 'lift'), zoom: () => t('powiększenie', 'zoom'), bright: () => t('jaśniej', 'brighter'), border: () => t('ramka', 'outline'), none: () => t('brak', 'none') };
+/** CSS dla elementu klikalnego: { base, hover, active } */
+KM.fxCSS = e => {
+  const a = KM.P.accent || '#4f46e5'; const fx = e.fx || 'glow'; let base = 'transition:transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease, outline-color .15s;border-radius:8px;', hover = '', active = fx === 'none' ? '' : 'transform:scale(.97);';
+  if (fx === 'glow') hover = `box-shadow:0 0 0 3px ${a}66, 0 6px 16px ${a}40;background:${a}14;`;
+  if (fx === 'lift') hover = 'transform:translateY(-3px);box-shadow:0 12px 22px rgba(15,23,42,.28);';
+  if (fx === 'zoom') hover = 'transform:scale(1.06);';
+  if (fx === 'bright') hover = 'filter:brightness(1.15) saturate(1.25);';
+  if (fx === 'border') hover = `outline:3px solid ${a};outline-offset:3px;`;
+  const clean = s => String(s || '').replace(/[{}<>]/g, '').trim();
+  if (e.css) base += clean(e.css) + ';'; if (e.hover) hover += clean(e.hover) + ';';
+  return { base, hover, active };
+};
+KM.actLabel = e => {
+  if (e.act) { const a = e.act; if (a.k === 'url') return t('otwórz', 'open') + ' ' + (a.v || ''); if (a.k === 'msg') return t('komunikat', 'message') + ': „' + (a.v || '') + '”'; if (a.k === 'toggle') { const x = KM.el(a.v); return t('pokaż/ukryj', 'show/hide') + ': ' + (x ? KM.comp(x.type).name() : '?'); } }
+  if (e.link === '@back') return t('poprzedni ekran (wstecz)', 'previous screen (back)');
+  return (KM.scr(e.link) || {}).name || '';
+};
+/** elementy do warstwy interaktywnej podglądu: klikalne i ukryte na starcie (pokazywane akcją) */
+KM.liveEls = (sc, shown) => KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).filter(e => !e.startHidden || (shown && shown.has(e.id)));
 KM.drawEl = (e, o = {}) => {
   const c = KM.comp(e.type); const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, e.id);
   let inner = ''; try { inner = c.draw(e, S, e.id); } catch (err) { console.error(err); inner = S.xbox(0, 0, e.w, e.h); }
-  const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${e.link ? ' haslink' : ''}" data-id="${e.id}"`;
-  return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${e.hidden && !o.plain ? ' opacity="0.25"' : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}</g>`;
+  const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${e.id}"`;
+  const badge = !o.plain && clk && KM.P.showLinks ? `<g class="km-badge" transform="translate(${F(e.w - 4)},-6)"><circle r="8" fill="#6366f1" stroke="#fff" stroke-width="1.5"/><path d="M-2.5 -4.5L-0.5 0.5H2.5L0 4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><title>${KM.esc(KM.actLabel(e))}</title></g>` : '';
+  const op = !o.plain && (e.hidden ? 0.25 : e.startHidden ? 0.55 : 1);
+  return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${op && op < 1 ? ` opacity="${op}"` : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}${badge}</g>`;
 };
 
 /* ---------- ramki urządzeń ---------- */
@@ -73,7 +97,7 @@ KM.worldBounds = () => { const P = KM.P; const bs = P.screens.map(KM.frameBox).m
 /** sc – ekran (albo null = cały obszar); o: { frame, mono, bg, pad, title, scale } */
 KM.screenSVG = (sc, o = {}) => {
   const pad = o.pad == null ? 24 : o.pad; const titleH = o.title ? 40 : 0; let b, body;
-  if (sc) { b = o.frame === false ? { x: sc.x, y: sc.y, w: sc.w, h: sc.h } : KM.frameBox(sc); const els = KM.elsOf(sc);
+  if (sc) { b = o.frame === false ? { x: sc.x, y: sc.y, w: sc.w, h: sc.h } : KM.frameBox(sc); const els = KM.elsOf(sc).filter(e => !(o.hide && o.hide.has(e.id)));
     if (o.frame === false) { const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); body = `<rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" fill="${o.mono ? '#fff' : sc.bg || '#fff'}"/><defs><clipPath id="clx${sc.id}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}"/></clipPath></defs><g clip-path="url(#clx${sc.id})">${els.map(e => KM.drawEl(e, { plain: true, mono: o.mono })).join('')}</g>`; void S; }
     else body = KM.drawScreen(sc, els, { plain: true, mono: o.mono, idp: 'x' });
   } else { b = KM.worldBounds(); body = KM.drawWorld({ plain: true, mono: o.mono }); }

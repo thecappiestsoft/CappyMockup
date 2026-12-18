@@ -324,6 +324,21 @@ body.previewing .top, body.previewing .status { visibility: hidden; }
 .top { min-width: 0; overflow: hidden; } .top > * { flex-shrink: 0; } .title-in { flex-shrink: 1; min-width: 90px; }
 .left .side-tabs button { padding: 7px 8px; font-size: 12.5px; } .fld.inl input { width: 90px !important; flex: none; }
 
+/* interakcje prototypu */
+.km-e.haslink > .km-hit { stroke: #6366f1; stroke-width: 1.4; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+.km-badge { pointer-events: auto; cursor: help; }
+.hot svg, .live svg { width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
+.live { position: absolute; pointer-events: none; }
+.hot:hover { outline: none; background: none; }
+.preview.flash .hot { outline: 2px solid #f59e0b; background: rgba(250, 204, 21, .3); }
+.pv-msg { position: absolute; left: 50%; top: 10%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 600; box-shadow: 0 10px 24px rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; white-space: nowrap; z-index: 5; }
+.pv-msg.on { animation: pvmsg 2.4s ease forwards; } @keyframes pvmsg { 0% { opacity: 0; transform: translate(-50%, -8px); } 10%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+.css-box { margin: 6px 0; border: 1px dashed var(--line2); border-radius: 9px; padding: 4px 8px; } .css-box summary { cursor: pointer; font-weight: 600; font-size: 12.5px; padding: 2px 0; }
+.css-box textarea { font-family: Consolas, "JetBrains Mono", monospace; font-size: 12px; }
+.link-sec select { margin-bottom: 4px; } .link-sec .btn { margin: 4px 0; }
+.hot { z-index: 2; } .live { z-index: 4; }
+#preview .pv-sel { color: #0f172a; background: #fff; } #preview .pv-sel option { color: #0f172a; }
+
 </style>
 </head>
 <body>
@@ -968,6 +983,7 @@ KM.normalize = P => {
   P.screens = P.screens.filter(s => s && isFinite(s.x)).map(s => Object.assign(KM.newScreen(s.name, s.device || 'free'), s, { id: String(s.id || uid('s')) }));
   P.els = P.els.filter(e => e && KM.C[e.type] && isFinite(e.x)).map(e => Object.assign({ p: {} }, e, { id: String(e.id || uid('e')), p: Object.assign(KM.comp(e.type).d ? KM.comp(e.type).d() : {}, e.p || {}) }));
   const ids = new Set(P.screens.map(s => s.id)); for (const e of P.els) if (e.link && e.link !== '@back' && !ids.has(e.link)) delete e.link;
+  const eids = new Set(P.els.map(e => e.id)); for (const e of P.els) if (e.act && (!['url', 'msg', 'toggle'].includes(e.act.k) || e.act.k === 'toggle' && e.act.v && !eids.has(e.act.v))) delete e.act;
   if (!ids.has(P.start)) P.start = P.screens[0] ? P.screens[0].id : '';
   return P;
 };
@@ -993,11 +1009,35 @@ KM.deep = deep;
 (function () {
 const { t, esc, F } = KM;
 
+/* ---------- interakcje prototypu: akcje i efekty po najechaniu ---------- */
+KM.isClick = e => !!(e && (e.link || e.act));
+KM.FX = { glow: () => t('blask', 'glow'), lift: () => t('uniesienie', 'lift'), zoom: () => t('powiększenie', 'zoom'), bright: () => t('jaśniej', 'brighter'), border: () => t('ramka', 'outline'), none: () => t('brak', 'none') };
+/** CSS dla elementu klikalnego: { base, hover, active } */
+KM.fxCSS = e => {
+  const a = KM.P.accent || '#4f46e5'; const fx = e.fx || 'glow'; let base = 'transition:transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease, outline-color .15s;border-radius:8px;', hover = '', active = fx === 'none' ? '' : 'transform:scale(.97);';
+  if (fx === 'glow') hover = `box-shadow:0 0 0 3px ${a}66, 0 6px 16px ${a}40;background:${a}14;`;
+  if (fx === 'lift') hover = 'transform:translateY(-3px);box-shadow:0 12px 22px rgba(15,23,42,.28);';
+  if (fx === 'zoom') hover = 'transform:scale(1.06);';
+  if (fx === 'bright') hover = 'filter:brightness(1.15) saturate(1.25);';
+  if (fx === 'border') hover = `outline:3px solid ${a};outline-offset:3px;`;
+  const clean = s => String(s || '').replace(/[{}<>]/g, '').trim();
+  if (e.css) base += clean(e.css) + ';'; if (e.hover) hover += clean(e.hover) + ';';
+  return { base, hover, active };
+};
+KM.actLabel = e => {
+  if (e.act) { const a = e.act; if (a.k === 'url') return t('otwórz', 'open') + ' ' + (a.v || ''); if (a.k === 'msg') return t('komunikat', 'message') + ': „' + (a.v || '') + '”'; if (a.k === 'toggle') { const x = KM.el(a.v); return t('pokaż/ukryj', 'show/hide') + ': ' + (x ? KM.comp(x.type).name() : '?'); } }
+  if (e.link === '@back') return t('poprzedni ekran (wstecz)', 'previous screen (back)');
+  return (KM.scr(e.link) || {}).name || '';
+};
+/** elementy do warstwy interaktywnej podglądu: klikalne i ukryte na starcie (pokazywane akcją) */
+KM.liveEls = (sc, shown) => KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).filter(e => !e.startHidden || (shown && shown.has(e.id)));
 KM.drawEl = (e, o = {}) => {
   const c = KM.comp(e.type); const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, e.id);
   let inner = ''; try { inner = c.draw(e, S, e.id); } catch (err) { console.error(err); inner = S.xbox(0, 0, e.w, e.h); }
-  const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${e.link ? ' haslink' : ''}" data-id="${e.id}"`;
-  return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${e.hidden && !o.plain ? ' opacity="0.25"' : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}</g>`;
+  const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${e.id}"`;
+  const badge = !o.plain && clk && KM.P.showLinks ? `<g class="km-badge" transform="translate(${F(e.w - 4)},-6)"><circle r="8" fill="#6366f1" stroke="#fff" stroke-width="1.5"/><path d="M-2.5 -4.5L-0.5 0.5H2.5L0 4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><title>${KM.esc(KM.actLabel(e))}</title></g>` : '';
+  const op = !o.plain && (e.hidden ? 0.25 : e.startHidden ? 0.55 : 1);
+  return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${op && op < 1 ? ` opacity="${op}"` : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}${badge}</g>`;
 };
 
 /* ---------- ramki urządzeń ---------- */
@@ -1063,7 +1103,7 @@ KM.worldBounds = () => { const P = KM.P; const bs = P.screens.map(KM.frameBox).m
 /** sc – ekran (albo null = cały obszar); o: { frame, mono, bg, pad, title, scale } */
 KM.screenSVG = (sc, o = {}) => {
   const pad = o.pad == null ? 24 : o.pad; const titleH = o.title ? 40 : 0; let b, body;
-  if (sc) { b = o.frame === false ? { x: sc.x, y: sc.y, w: sc.w, h: sc.h } : KM.frameBox(sc); const els = KM.elsOf(sc);
+  if (sc) { b = o.frame === false ? { x: sc.x, y: sc.y, w: sc.w, h: sc.h } : KM.frameBox(sc); const els = KM.elsOf(sc).filter(e => !(o.hide && o.hide.has(e.id)));
     if (o.frame === false) { const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); body = `<rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" fill="${o.mono ? '#fff' : sc.bg || '#fff'}"/><defs><clipPath id="clx${sc.id}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}"/></clipPath></defs><g clip-path="url(#clx${sc.id})">${els.map(e => KM.drawEl(e, { plain: true, mono: o.mono })).join('')}</g>`; void S; }
     else body = KM.drawScreen(sc, els, { plain: true, mono: o.mono, idp: 'x' });
   } else { b = KM.worldBounds(); body = KM.drawWorld({ plain: true, mono: o.mono }); }
@@ -1097,7 +1137,7 @@ KM.TEMPLATES = [
     let a = A.add; phoneTop(a, true);
     a('image', 135, 96, 120, 120, { r: 60 }); a('heading', 32, 240, 326, 40, { text: t('Witaj!', 'Welcome!'), align: 'middle' }); a('para', 32, 286, 326, 24, { text: t('Zaloguj się, aby zobaczyć swoje koła', 'Log in to see your clubs'), align: 'middle', size: 15, color: '#64748b' });
     a('input', 32, 336, 326, 64, { label: 'E-mail', icon: 'mail', placeholder: 'ola@szkola.pl' }); a('input', 32, 414, 326, 64, { label: t('Hasło', 'Password'), icon: 'lock', kind: 'password', text: 'tajne123' });
-    a('checkbox', 32, 494, 180, 24, { text: t('Zapamiętaj mnie', 'Remember me') }); a('link', 214, 494, 144, 24, { text: t('Nie pamiętasz hasła?', 'Forgot password?'), align: 'end', size: 13.5 });
+    a('checkbox', 32, 494, 180, 24, { text: t('Zapamiętaj mnie', 'Remember me') }); a('link', 214, 494, 144, 24, { text: t('Nie pamiętasz hasła?', 'Forgot password?'), align: 'end', size: 13.5 }, { act: { k: 'msg', v: t('Wysłaliśmy link do zmiany hasła 📧', 'We sent you a reset link 📧') }, fx: 'bright' });
     a('button', 32, 548, 326, 50, { text: t('Zaloguj się', 'Log in') }, { link: B.s.id }); a('text', 32, 616, 326, 20, { text: t('lub', 'or'), align: 'middle', size: 14, color: '#94a3b8' }); a('button', 32, 646, 326, 50, { text: t('Załóż konto', 'Sign up'), variant: 'outline' }); a('homebar', 0, 818, 390, 24);
     let b = B.add; phoneTop(b, false); b('navbar', 0, 28, 390, 60, { text: t('Cześć, Ola! 👋', 'Hi, Olivia! 👋'), left: 'menu', right: '' }); b('icon', 290, 46, 24, 24, { icon: 'bell', color: '#ffffff' }); b('avatar', 334, 40, 40, 40, { text: 'OK' }, { link: C.s.id });
     b('search', 16, 104, 358, 42, { placeholder: t('Szukaj kół i wydarzeń…', 'Search clubs and events…') }); b('tabs', 16, 160, 358, 38, { items: t('Wszystko\nSport\nMuzyka\nGry', 'All\nSport\nMusic\nGames'), pills: true });
@@ -1128,9 +1168,14 @@ KM.TEMPLATES = [
   { id: 'dashboard', icon: '📊', name: () => t('Panel nauczyciela (dashboard)', 'Teacher dashboard'), make() {
     const { P, scr } = mk(t('Dziennik – panel', 'Gradebook – dashboard'), 'color', '#0284c7');
     const { add: a } = scr(t('Panel', 'Dashboard'), 'browser', { url: 'https://dziennik.szkola.pl/panel', bg: '#f8fafc' });
-    a('sidebar', 0, 0, 240, 800, { text: '📘 ' + t('Dziennik', 'Gradebook'), dark: true }); a('search', 272, 20, 380, 42, { placeholder: t('Szukaj ucznia…', 'Find a student…') }); a('icon', 1156, 29, 24, 24, { icon: 'bell' }); a('badge', 1170, 22, 20, 18, { text: '3' }); a('avatar', 1206, 18, 46, 46, { text: 'AN' });
+    a('sidebar', 0, 0, 240, 800, { text: '📘 ' + t('Dziennik', 'Gradebook'), dark: true }); a('search', 272, 20, 340, 42, { placeholder: t('Szukaj ucznia…', 'Find a student…') });
+    const today = (() => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; })();
+    a('date', 630, 20, 200, 42, { text: today }); a('select', 846, 20, 150, 42, { text: t('Klasa 2a', 'Class 2a') });
+    const notif = a('menu', 950, 70, 300, 168, { items: t('bell Nowa ocena: Anna – 5\nchat Wiadomość od rodzica\ncalendar Zebranie jutro 17:00\n-\nlist Pokaż wszystkie', 'bell New grade: Anna – 5\nchat Message from a parent\ncalendar Meeting tomorrow 5 pm\n-\nlist Show all') }, { startHidden: true });
+    a('icon', 1156, 29, 24, 24, { icon: 'bell' }, { act: { k: 'toggle', v: notif.id }, fx: 'zoom' }); a('badge', 1170, 22, 20, 18, { text: '3' });
+    a('avatar', 1206, 18, 46, 46, { text: 'AN' }, { act: { k: 'msg', v: t('Zalogowano jako Anna Nowak', 'Signed in as Anna Nowak') }, fx: 'lift' });
     a('heading', 272, 84, 700, 40, { text: t('Dzień dobry, Pani Anno!', 'Good morning, Ms Anna!'), level: 2 });
-    [[t('28', '28'), t('uczniów w klasie', 'students')], ['4,6', t('średnia klasy', 'class average')], ['96%', t('frekwencja', 'attendance')], ['7', t('zadań do sprawdzenia', 'to mark')]].forEach(([a1, b1], i) => a('card', 272 + i * 244, 140, 228, 104, { title: a1, text: b1, image: false, button: '' }));
+    [[t('28', '28'), t('uczniów w klasie', 'students')], ['4,6', t('średnia klasy', 'class average')], ['96%', t('frekwencja', 'attendance')], ['7', t('zadań do sprawdzenia', 'to mark')]].forEach(([a1, b1], i) => a('card', 272 + i * 244, 140, 228, 104, { title: a1, text: b1, image: false, button: '' }, { act: { k: 'msg', v: b1 + ': ' + a1 }, fx: 'lift' }));
     a('chart', 272, 264, 600, 300, { kind: 'bar', values: '4.1, 4.3, 4.6, 4.4, 4.8, 4.6', title: t('Średnia ocen w miesiącach', 'Average grade per month'), frame: true });
     a('chart', 892, 264, 352, 300, { kind: 'donut', values: '92, 5, 3', title: t('Frekwencja', 'Attendance'), frame: true });
     a('table', 272, 588, 972, 180, { items: t('Uczeń, Klasa, Średnia, Frekwencja\nAnna Nowak, 2a, 5,2, 98%\nBartek Wiśniewski, 2a, 4,4, 91%\nCelina Lis, 2a, 4,9, 100%', 'Student, Class, Average, Attendance\nAnna Smith, 2a, 5.2, 98%\nBen Jones, 2a, 4.4, 91%\nClara Fox, 2a, 4.9, 100%') });
@@ -1557,10 +1602,10 @@ const O = () => KM.office;
 const scrList = o => (o.what === 'all' ? KM.P.screens : o.what === 'canvas' ? [null] : [KM.ed.targetScreen()].filter(Boolean));
 const nameOf = sc => (sc ? sc.name : t('Cały projekt', 'Whole project'));
 IO.canvas = async (sc, o = {}) => O().svgToCanvas(KM.screenSVG(sc, { frame: o.frame !== false, mono: o.mono, bg: o.transparent ? '' : '#ffffff', title: o.title ? nameOf(sc) : '' }), o.scale || 2);
-const linkName = e => (e.link === '@back' ? t('poprzedni ekran (wstecz)', 'previous screen (back)') : (KM.scr(e.link) || {}).name || '?');
+const linkName = e => KM.actLabel(e) || '?';
 const elLabel = e => { const p = e.p || {}; const txt = p.text || p.title || p.label || p.placeholder || p.icon || ''; return `${KM.comp(e.type).name()}${txt ? ` „${String(txt).split('\n')[0].slice(0, 40)}”` : ''}`; };
 IO.elLabel = elLabel; IO.linkName = linkName;
-const interactions = sc => KM.elsOf(sc).filter(e => e.link).map(e => `${elLabel(e)} → ${linkName(e)}`);
+const interactions = sc => KM.elsOf(sc).filter(KM.isClick).map(e => `${elLabel(e)} → ${linkName(e)}`);
 
 /* ============ Markdown (specyfikacja) ============ */
 IO.toMarkdown = () => {
@@ -1575,21 +1620,30 @@ IO.toMarkdown = () => {
 
 /* ============ prototyp HTML (klikalny) ============ */
 IO.toPrototype = () => {
-  const P = KM.P; const parts = P.screens.map(sc => {
-    const fb = KM.frameBox(sc); const pad = 24; const svg = KM.screenSVG(sc, { frame: true, pad });
-    const hots = KM.elsOf(sc).filter(e => e.link).map(e => `<a class="hot" data-go="${esc(e.link)}" title="${esc(linkName(e))}" style="left:${(e.x - fb.x + pad) / (fb.w + pad * 2) * 100}%;top:${(e.y - fb.y + pad) / (fb.h + pad * 2) * 100}%;width:${e.w / (fb.w + pad * 2) * 100}%;height:${e.h / (fb.h + pad * 2) * 100}%"></a>`).join('');
-    return `<section class="scr" id="${esc(sc.id)}" data-name="${esc(sc.name)}"><div class="wrap" style="aspect-ratio:${fb.w + pad * 2}/${fb.h + pad * 2}">${svg.replace('<svg ', '<svg class="pic" ')}${hots}</div></section>`;
+  const P = KM.P; let css = '';
+  const parts = P.screens.map(sc => {
+    const fb = KM.frameBox(sc); const pad = 24; const W = fb.w + pad * 2, H = fb.h + pad * 2; const L = KM.ui.liveLayer(sc, fb, pad, W, H, null); css += L.css;
+    // elementy ukryte na starcie – osobne warstwy (pokazywane akcją)
+    const hidden = KM.elsOf(sc).filter(e => e.startHidden && !KM.isClick(e)).map(e => `<div class="live hid" id="h_${e.id}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></div>`).join('');
+    const hidClick = KM.elsOf(sc).filter(e => e.startHidden && KM.isClick(e)).map(e => e.id);
+    const svg = KM.screenSVG(sc, { frame: true, pad, hide: L.ids });
+    let html = L.html; for (const id of hidClick) html = html.replace(`id="h_${id}"`, `id="h_${id}" data-hid="1"`);
+    return `<section class="scr" id="${esc(sc.id)}" data-name="${esc(sc.name)}"><div class="wrap" style="aspect-ratio:${W}/${H}">${svg.replace('<svg ', '<svg class="pic" ')}${html}${hidden}<div class="msg"></div></div></section>`;
   }).join('');
+  // elementy klikalne ukryte na starcie też trzeba schować
   const start = P.start || (P.screens[0] || {}).id || '';
   return `<!DOCTYPE html><html lang="${KM.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(P.title)} – ${t('prototyp', 'prototype')}</title><style>
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{font-family:"Segoe UI",Arial,sans-serif;background:#e2e8f0;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:linear-gradient(100deg,#0f766e,#0891b2 60%,#6366f1);color:#fff}header b{flex:1;font-size:15px}header button,header select{border:0;border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}header button{background:rgba(255,255,255,.2);color:#fff}
 main{flex:1;display:flex;align-items:center;justify-content:center;padding:14px;min-height:0}.scr{display:none;height:100%;width:100%;align-items:center;justify-content:center}.scr.on{display:flex;animation:in .25s ease}
-.wrap{position:relative;max-height:100%;max-width:100%;height:100%}.pic{width:100%;height:100%;display:block}.hot{position:absolute;border-radius:6px;cursor:pointer}.hot:hover{background:rgba(99,102,241,.12);outline:2px solid rgba(99,102,241,.6)}
-body.flash .hot{background:rgba(250,204,21,.35);outline:2px solid #f59e0b}footer{text-align:center;font-size:12px;color:#64748b;padding:4px}@keyframes in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+.wrap{position:relative;max-height:100%;max-width:100%;height:100%}.pic{width:100%;height:100%;display:block}.hot,.live{position:absolute;display:block}.hot{z-index:2}.live{z-index:4}.hot{cursor:pointer}.hot svg,.live svg{width:100%;height:100%;display:block;overflow:visible}[data-hid],.hid{display:none}.shown{display:block!important}
+body.flash .hot{outline:2px solid #f59e0b;background:rgba(250,204,21,.3)}.msg{position:absolute;left:50%;top:10%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s}.msg.on{opacity:1}
+footer{text-align:center;font-size:12px;color:#64748b;padding:4px}@keyframes in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+${css}
 </style></head><body><header><b>▶ ${esc(P.title)}</b><button id="bk">← ${t('Wstecz', 'Back')}</button><select id="sel">${P.screens.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></header><main>${parts}</main><footer>${t('Kliknij elementy makiety. Kliknięcie w puste miejsce pokaże obszary klikalne.', 'Click the mockup elements. Clicking an empty area highlights the clickable areas.')} · KapiMockup · © 2026 CappySoft.pl</footer>
-<script>var hist=[],cur=null;function show(id,push){var el=document.getElementById(id);if(!el)return;if(cur&&push)hist.push(cur);document.querySelectorAll('.scr').forEach(function(s){s.classList.toggle('on',s===el)});cur=id;document.getElementById('sel').value=id;location.hash=id;}
-document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
+<script>var hist=[],cur=null,mt=0;function show(id,push){var el=document.getElementById(id);if(!el)return;if(cur&&push)hist.push(cur);document.querySelectorAll('.scr').forEach(function(s){s.classList.toggle('on',s===el)});document.querySelectorAll('.shown').forEach(function(x){x.classList.remove('shown')});cur=id;document.getElementById('sel').value=id;location.hash=id;}
+function act(a){var k=a.dataset.act,v=a.dataset.v||'';if(k==='url'){if(/^https?:\\/\\//i.test(v))window.open(v,'_blank','noopener');}else if(k==='msg'){var m=document.querySelector('.scr.on .msg');m.textContent=v;m.classList.add('on');clearTimeout(mt);mt=setTimeout(function(){m.classList.remove('on')},2200);}else if(k==='toggle'){var x=document.getElementById('h_'+v);if(x)x.classList.toggle('shown');}}
+document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();if(a.dataset.act)return act(a);var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else if(g)show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
 document.getElementById('bk').onclick=function(){if(hist.length)show(hist.pop(),false)};document.getElementById('sel').onchange=function(e){show(e.target.value,true)};
 document.addEventListener('keydown',function(e){if(e.key==='Backspace'||e.key==='ArrowLeft'){if(hist.length)show(hist.pop(),false)}});show((location.hash||'').slice(1)||${JSON.stringify(start)},false);<\/script></body></html>`;
 };
@@ -1599,7 +1653,7 @@ const H = (s) => esc(s == null ? '' : s);
 const iconSvg = (name, size = 20) => (KM.ICONS[name] ? `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${name === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${KM.ICONS[name]}"/></svg>` : '');
 function htmlOf(e) {
   const p = e.p; const L = KM.lines;
-  const go = e.link ? ` onclick="go('${e.link}')" style="cursor:pointer"` : '';
+  const go = '';
   const raw = () => `<div class="raw"${go}>${KM.screenSVG ? `<svg width="${e.w}" height="${e.h}" viewBox="0 0 ${e.w} ${e.h}">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg>` : ''}</div>`;
   switch (e.type) {
     case 'text': return `<p class="txt" style="font-size:${p.size || 16}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.bold ? ';font-weight:700' : ''}${p.color ? ';color:' + p.color : ''}"${go}>${H(p.text).replace(/\n/g, '<br>')}</p>`;
@@ -1642,7 +1696,7 @@ function htmlOf(e) {
 }
 IO.toCode = () => {
   const P = KM.P; const acc = P.accent || '#4f46e5';
-  const secs = P.screens.map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${sc.id}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${sc.bg}` : ''}">\n${KM.elsOf(sc).map(e => { const s = KM.screenOf(e); return `    <div class="el ${e.type}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px">${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
+  const secs = P.screens.map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${sc.id}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${sc.bg}` : ''}">\n${KM.elsOf(sc).map(e => { const s = KM.screenOf(e); const a = e.act; const on = e.link ? ` onclick="go('${e.link}')"` : a ? (a.k === 'url' ? ` onclick="window.open('${esc(String(a.v || '').replace(/'/g, ''))}','_blank')"` : a.k === 'msg' ? ` onclick="say('${esc(String(a.v || '').replace(/'/g, '’'))}')"` : ` onclick="toggle('el_${a.v}')"`) : ''; return `    <div class="el ${e.type}${KM.isClick(e) ? ' click' : ''}" id="el_${e.id}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px${e.startHidden ? ';display:none' : ''}"${on}>${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
   const css = `:root{--acc:${acc};--line:#cbd5e1;--muted:#64748b;--soft:#f1f5f9}
 *{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#e2e8f0;color:#1e293b;display:flex;flex-direction:column;align-items:center;gap:32px;padding:32px}
 .screen{position:relative;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.15);border-radius:12px;overflow:hidden;display:none}.screen.on{display:block}
@@ -1668,6 +1722,7 @@ table{width:100%;height:100%;border-collapse:collapse;font-size:14px}th,td{borde
 .icon{display:grid;place-items:center;width:100%;height:100%}.raw svg{display:block}
 nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;gap:8px;flex-wrap:wrap}nav.switch button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}nav.switch button.on{background:var(--acc);color:#fff;border-color:var(--acc)}`;
   const start = P.start || (P.screens[0] || {}).id || '';
+  const fxc = P.els.filter(KM.isClick).map(e => { const f = KM.fxCSS(e); return `#el_${e.id}{${f.base}}\n#el_${e.id}:hover{${f.hover}}\n#el_${e.id}:active{${f.active}}`; }).join('\n');
   return `<!DOCTYPE html>
 <html lang="${KM.lang}">
 <head>
@@ -1677,6 +1732,9 @@ nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;bord
   <!-- Kod wygenerowany przez KapiMockup (CappySoft.pl). Każdy element ma pozycję bezwzględną – dobry punkt wyjścia do własnego układu (flexbox / grid). -->
   <style>
 ${css}
+.el.click{cursor:pointer;z-index:2}.say{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 18px;border-radius:12px;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,.3);z-index:9}
+/* efekty elementów klikalnych (z KapiMockup: podświetlenie i własny CSS) */
+${fxc}
   </style>
 </head>
 <body>
@@ -1690,6 +1748,8 @@ ${secs}
       document.querySelectorAll('nav.switch button').forEach(function (b) { b.classList.toggle('on', b.dataset.s === id); });
       cur = id;
     }
+    function toggle(id) { var x = document.getElementById(id); if (x) x.style.display = x.style.display === 'none' ? '' : 'none'; }
+    function say(t) { var m = document.createElement('div'); m.className = 'say'; m.textContent = t; document.body.appendChild(m); setTimeout(function () { m.remove(); }, 2200); }
     go(${JSON.stringify(start)}); hist = [];
   <\/script>
 </body>
@@ -1860,7 +1920,7 @@ const MENUS = {
 };
 UI.contextMenu = (x, y, onEl, onScr) => {
   if (onEl) { const e = ED().sel1(); const scs = KM.P.screens; return UI.menuAt(x, y, [{ icon: '✏️', label: t('Edytuj tekst', 'Edit text'), key: 'Enter', on: () => e && ED().edit(e.id), disabled: !e || !KM.comp(e.type).edit }, { icon: '⧉', label: t('Duplikuj', 'Duplicate'), key: 'Ctrl+D', on: () => ED().duplicate() }, { icon: '📄', label: t('Kopiuj', 'Copy'), on: () => ED().copy() }, '-',
-    { head: t('Po kliknięciu przejdź do…', 'On click go to…') }, ...scs.filter(s => !e || KM.screenOf(e) !== s).slice(0, 8).map(s => ({ icon: e && e.link === s.id ? '✅' : '➡', label: s.name, on: () => KM.change(() => ED().selEls().forEach(z => { z.link = s.id; })) })), { icon: '↩', label: t('poprzedni ekran (wstecz)', 'previous screen (back)'), on: () => KM.change(() => ED().selEls().forEach(z => { z.link = '@back'; })) }, { icon: '✖', label: t('bez przejścia', 'no link'), on: () => KM.change(() => ED().selEls().forEach(z => { delete z.link; })) }, '-',
+    { head: t('Po kliknięciu…', 'On click…') }, ...scs.filter(s => !e || KM.screenOf(e) !== s).slice(0, 8).map(s => ({ icon: e && e.link === s.id ? '✅' : '➡', label: s.name, on: () => KM.change(() => ED().selEls().forEach(z => { z.link = s.id; })) })), { icon: '＋', label: t('nowy ekran…', 'new screen…'), on: () => UI.setAction(ED().selEls(), '@new') }, { icon: '↩', label: t('poprzedni ekran (wstecz)', 'previous screen (back)'), on: () => UI.setAction(ED().selEls(), '@back') }, { icon: '👁', label: t('pokaż / ukryj element…', 'show / hide element…'), on: () => { UI.setAction(ED().selEls(), '@toggle'); } }, { icon: '💬', label: t('pokaż komunikat…', 'show a message…'), on: () => UI.ask(t('Treść komunikatu', 'Message text'), t('Gotowe!', 'Done!'), v => { UI.setAction(ED().selEls(), '@msg'); KM.change(() => ED().selEls().forEach(z => { z.act.v = v; }), { merge: 'actv' }); }) }, { icon: '🌐', label: t('otwórz adres WWW…', 'open a web address…'), on: () => UI.ask(t('Adres strony', 'Web address'), 'https://', v => { UI.setAction(ED().selEls(), '@url'); KM.change(() => ED().selEls().forEach(z => { z.act.v = v; }), { merge: 'actv' }); }) }, { icon: '✖', label: t('bez akcji', 'no action'), on: () => UI.setAction(ED().selEls(), '') }, '-',
     { icon: '⏫', label: t('Na wierzch', 'Bring to front'), on: () => ED().order('front') }, { icon: '⏬', label: t('Na spód', 'Send to back'), on: () => ED().order('back') }, { icon: '🔗', label: t('Grupuj', 'Group'), on: () => ED().group(), disabled: ED().sel.size < 2 }, { icon: '🔒', label: t('Zablokuj / odblokuj', 'Lock / unlock'), on: () => ED().lock() }, { icon: '🗑', label: t('Usuń', 'Delete'), danger: true, on: () => ED().remove() }]); }
   if (onScr) { const sc = KM.scr(ED().selScr || ED().curScr); if (!sc) return; return UI.menuAt(x, y, [{ icon: '✏️', label: t('Zmień nazwę…', 'Rename…'), on: () => UI.ask(t('Nazwa ekranu', 'Screen name'), sc.name, v => v.trim() && KM.change(() => { sc.name = v.trim(); })) }, { icon: '▶', label: t('Ustaw jako ekran startowy', 'Set as start screen'), on: () => KM.change(() => { KM.P.start = sc.id; }) }, { icon: '👁', label: t('Podgląd od tego ekranu', 'Preview from here'), on: () => UI.preview(sc.id) }, { icon: '📋', label: t('Wklej', 'Paste'), on: () => ED().paste(), disabled: !KM.clip }, '-', { icon: '⧉', label: t('Duplikuj ekran', 'Duplicate screen'), on: () => ED().dupScreen(sc.id) }, { icon: '🗑', label: t('Usuń ekran', 'Delete screen'), danger: true, on: () => { ED().selectScreen(sc.id); ED().remove(); } }]); }
   UI.menuAt(x, y, [{ head: t('Dodaj ekran', 'Add screen') }, ...devItems(), '-', { icon: '📋', label: t('Wklej', 'Paste'), on: () => ED().paste(), disabled: !KM.clip }, { icon: '🔍', label: t('Pokaż wszystko', 'Fit all'), on: () => ED().fit(true) }]);
@@ -1931,9 +1991,27 @@ function propField(e, p) {
   return '';
 }
 function linkField(els) {
-  const e = els[0]; const sc = KM.screenOf(e); const v = els.every(x => x.link === e.link) ? e.link || '' : '?';
-  return `<div class="ins-sec link-sec"><div class="ins-h">🔗 ${t('Po kliknięciu (prototyp)', 'On click (prototype)')}</div><select data-link="1"><option value="">${t('— nic się nie dzieje —', '— nothing happens —')}</option>${KM.P.screens.filter(s => s !== sc).map(s => `<option value="${s.id}"${v === s.id ? ' selected' : ''}>➡ ${esc(s.name)}</option>`).join('')}<option value="@back"${v === '@back' ? ' selected' : ''}>↩ ${t('wróć do poprzedniego ekranu', 'go back')}</option></select>${KM.P.screens.length < 2 ? `<small class="hint">${t('Dodaj drugi ekran, aby łączyć je przyciskami.', 'Add a second screen to link screens with buttons.')}</small>` : ''}</div>`;
+  const e = els[0]; const sc = KM.screenOf(e); const same = (x, y) => (x.link || '') === (y.link || '') && JSON.stringify(x.act || null) === JSON.stringify(y.act || null);
+  const all = els.every(x => same(x, e)); const v = !all ? '?' : e.act ? '@' + e.act.k : e.link || '';
+  const others = sc ? KM.elsOf(sc).filter(x => !els.includes(x)) : [];
+  const opt = (val, lbl) => `<option value="${val}"${v === val ? ' selected' : ''}>${lbl}</option>`;
+  let h = `<div class="ins-sec link-sec"><div class="ins-h">⚡ ${t('Po kliknięciu (prototyp)', 'On click (prototype)')}</div><select data-link="1">${opt('', t('— nic się nie dzieje —', '— nothing happens —'))}<optgroup label="${t('Przejdź do ekranu', 'Go to screen')}">${KM.P.screens.filter(s => s !== sc).map(s => opt(s.id, '➡ ' + esc(s.name))).join('')}${opt('@new', '＋ ' + t('nowy ekran…', 'new screen…'))}${opt('@back', '↩ ' + t('poprzedni ekran (wstecz)', 'previous screen (back)'))}</optgroup><optgroup label="${t('Inne akcje', 'Other actions')}">${opt('@toggle', '👁 ' + t('pokaż / ukryj element', 'show / hide element'))}${opt('@msg', '💬 ' + t('pokaż komunikat', 'show a message'))}${opt('@url', '🌐 ' + t('otwórz adres WWW', 'open a web address'))}</optgroup></select>`;
+  if (all && e.act && e.act.k === 'url') h += `<label class="fld"><span class="pl">${t('Adres', 'Address')}</span><input data-actv="1" value="${esc(e.act.v || '')}" placeholder="https://…"></label>`;
+  if (all && e.act && e.act.k === 'msg') h += `<label class="fld"><span class="pl">${t('Treść komunikatu', 'Message text')}</span><input data-actv="1" value="${esc(e.act.v || '')}"></label>`;
+  if (all && e.act && e.act.k === 'toggle') h += `<label class="fld"><span class="pl">${t('Który element pokazać / ukryć', 'Element to show / hide')}</span><select data-actv="1"><option value="">—</option>${others.map(x => `<option value="${x.id}"${e.act.v === x.id ? ' selected' : ''}>${esc(KM.io.elLabel(x))}${x.startHidden ? ' 🙈' : ''}</option>`).join('')}</select></label>${e.act.v && KM.el(e.act.v) && !KM.el(e.act.v).startHidden ? `<button class="btn sm" data-act="mkhidden">🙈 ${t('Ukryj ten element na starcie', 'Hide that element at start')}</button>` : ''}`;
+  if (all && KM.isClick(e)) {
+    h += `<div class="fld"><span class="pl">✨ ${t('Podświetlenie po najechaniu', 'Hover highlight')}</span><div class="seg wrap">${Object.entries(KM.FX).map(([k, f]) => `<button class="${(e.fx || 'glow') === k ? 'on' : ''}" data-fx="${k}">${esc(f())}</button>`).join('')}</div></div>`;
+    h += `<details class="css-box"${e.css || e.hover ? ' open' : ''}><summary>🎨 ${t('Własny CSS', 'Custom CSS')}</summary><label class="fld"><span class="pl">${t('Zawsze', 'Always')}</span><textarea data-css="css" rows="2" spellcheck="false" placeholder="cursor: pointer; border-radius: 12px;">${esc(e.css || '')}</textarea></label><label class="fld"><span class="pl">${t('Po najechaniu', 'On hover')} <code>:hover</code></span><textarea data-css="hover" rows="2" spellcheck="false" placeholder="transform: rotate(-2deg); box-shadow: 0 0 12px gold;">${esc(e.hover || '')}</textarea></label><small class="hint">${t('Działa w podglądzie ▶, w eksporcie prototypu i w kodzie HTML+CSS.', 'Works in ▶ preview, in the prototype export and in the HTML+CSS code.')}</small></details>`;
+  }
+  h += `<label class="chk"><input type="checkbox" data-sh="1"${els.every(x => x.startHidden) ? ' checked' : ''}> 🙈 ${t('Ukryty na starcie (pokaże go akcja „pokaż / ukryj”)', 'Hidden at start (shown by a “show / hide” action)')}</label>`;
+  return h + '</div>';
 }
+/** zmiana akcji z listy */
+UI.setAction = (els, v) => {
+  const sc = KM.screenOf(els[0]);
+  if (v === '@new') { const dev = sc ? sc.device : 'phone'; const pos = KM.nextScreenPos(dev); const ns = KM.newScreen(KM.DEV[dev].name() + ' ' + (KM.P.screens.length + 1), dev, pos.x, pos.y); KM.change(() => { KM.P.screens.push(ns); els.forEach(e => { e.link = ns.id; delete e.act; }); }); UI.toast('＋ ' + t(`Utworzono ekran „${ns.name}” – kliknięcie przeniesie do niego.`, `Created screen “${ns.name}” – a click goes there.`)); return; }
+  KM.change(() => els.forEach(e => { delete e.link; delete e.act; if (!v) return; if (v === '@url') e.act = { k: 'url', v: 'https://' }; else if (v === '@msg') e.act = { k: 'msg', v: t('Gotowe!', 'Done!') }; else if (v === '@toggle') e.act = { k: 'toggle', v: '' }; else e.link = v; }));
+};
 UI.renderSide = () => {
   const el = $('#insp'); const ed = ED(); const els = ed.selEls();
   if (els.length === 1) {
@@ -1976,6 +2054,8 @@ function sideEvents() {
     if (a === 'dup') ed.duplicate(); if (a === 'front') ed.order('front'); if (a === 'back') ed.order('back'); if (a === 'lock') ed.lock(); if (a === 'ungroup') ed.ungroup(); if (a === 'group') ed.group(); if (a === 'del') ed.remove();
     if (a === 'img') { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { if (!i.files[0]) return; const url = await KM.readFileAs(i.files[0], 'url'); ed.setP('src', url, els); }; i.click(); }
     if (a === 'noimg') ed.setP('src', null, els);
+    if (a === 'mkhidden') { const x = KM.el(els[0].act.v); if (x) KM.change(() => { x.startHidden = true; }); }
+    if (d.fx) KM.change(() => els.forEach(e => { if (d.fx === 'glow') delete e.fx; else e.fx = d.fx; }));
     if (a === 'sprev') UI.preview(ed.selScr); if (a === 'sdup') ed.dupScreen(ed.selScr); if (a === 'sexp') UI.exportDlg('png');
   });
   el.addEventListener('input', ev => {
@@ -1986,7 +2066,10 @@ function sideEvents() {
     if (i.dataset.s) { const sc = KM.scr(ed.selScr); if (!sc) return; KM.change(() => { sc[i.dataset.s] = i.dataset.num ? Math.max(60, +i.value || 60) : i.value; }, { merge: 's' + i.dataset.s + sc.id }); if (i.dataset.s === 'name') UI.renderLeft(); return; }
     if (i.dataset.pp) { KM.change(() => { KM.P[i.dataset.pp] = i.dataset.num ? Math.max(2, Math.min(64, +i.value || 8)) : i.checked; }, { merge: 'pp' + i.dataset.pp }); return; }
     if (i.dataset.start) { KM.change(() => { KM.P.start = i.checked ? ed.selScr : (KM.P.screens.find(s => s.id !== ed.selScr) || {}).id || ed.selScr; }); return; }
-    if (i.dataset.link) { KM.change(() => els.forEach(e => { if (i.value) e.link = i.value; else delete e.link; })); return; }
+    if (i.dataset.link) { UI.setAction(els, i.value); return; }
+    if (i.dataset.actv) { KM.change(() => els.forEach(e => { if (e.act) e.act.v = i.value; }), { merge: 'actv' }); return; }
+    if (i.dataset.css) { KM.change(() => els.forEach(e => { if (i.value.trim()) e[i.dataset.css] = i.value; else delete e[i.dataset.css]; }), { merge: 'css' + i.dataset.css }); return; }
+    if (i.dataset.sh) { KM.change(() => els.forEach(e => { if (i.checked) e.startHidden = true; else delete e.startHidden; })); return; }
   });
 }
 /* ---------- status ---------- */
@@ -2001,27 +2084,41 @@ UI.preview = (from) => {
   if (ED().editing) ED().commitEdit(); UI.previewing = true; pHist = []; document.body.classList.add('previewing');
   const box = $('#preview'); box.style.display = 'flex';
   box.querySelector('.pv-sel').innerHTML = KM.P.screens.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
-  showP(from || KM.P.start || KM.P.screens[0].id);
+  pShown = new Set(); showP(from || KM.P.start || KM.P.screens[0].id, false);
+};
+let pShown = new Set();
+/** warstwa interaktywna: element jako osobny obrazek w pozycji %, z efektem CSS */
+UI.liveLayer = (sc, fb, pad, W, H, shown) => {
+  const live = KM.liveEls(sc, shown); let css = '';
+  const html = live.map(e => { const f = KM.fxCSS(e); const clk = KM.isClick(e); if (clk) css += `#h_${e.id}{${f.base}}#h_${e.id}:hover{${f.hover}}#h_${e.id}:active{${f.active}}`; const go = e.act ? `data-act="${e.act.k}" data-v="${esc(e.act.v || '')}"` : `data-go="${esc(e.link || '')}"`;
+    return `<${clk ? 'a' : 'div'} class="${clk ? 'hot' : 'live'}" id="h_${e.id}" ${clk ? go : ''} title="${esc(clk ? KM.actLabel(e) : '')}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></${clk ? 'a' : 'div'}>`; }).join('');
+  return { html, css, ids: new Set(KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).map(e => e.id)) };
 };
 function showP(id, push) {
-  const sc = KM.scr(id); if (!sc) return; if (push && pCur) pHist.push(pCur); pCur = id;
+  const sc = KM.scr(id); if (!sc) return; if (push !== undefined) { if (push && pCur) pHist.push(pCur); if (pCur !== id) pShown = new Set(); } pCur = id;
   const pad = 20; const fb = KM.frameBox(sc); const W = fb.w + pad * 2, H = fb.h + pad * 2;
-  const hots = KM.elsOf(sc).filter(e => e.link && (e.link === '@back' || KM.scr(e.link))).map(e => `<a class="hot" data-go="${e.link}" title="${esc(KM.io.linkName(e))}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"></a>`).join('');
-  const st = $('#preview .pv-stage'); st.innerHTML = `<div class="pv-wrap" style="aspect-ratio:${W}/${H}">${KM.screenSVG(sc, { frame: true, pad, bg: '' })}${hots}</div>`;
-  const r = st.getBoundingClientRect(); const k = Math.min((r.width - 20) / W, (r.height - 20) / H); const wrap = st.firstElementChild; wrap.style.width = W * k + 'px'; wrap.style.height = H * k + 'px';
+  const L = UI.liveLayer(sc, fb, pad, W, H, pShown);
+  const st = $('#preview .pv-stage'); st.innerHTML = `<style>${L.css}</style><div class="pv-wrap" style="aspect-ratio:${W}/${H}">${KM.screenSVG(sc, { frame: true, pad, bg: '', hide: L.ids })}${L.html}<div class="pv-msg"></div></div>`;
+  const r = st.getBoundingClientRect(); const k = Math.min((r.width - 20) / W, (r.height - 20) / H); const wrap = st.querySelector('.pv-wrap'); wrap.style.width = W * k + 'px'; wrap.style.height = H * k + 'px';
   $('#preview .pv-sel').value = id; $('#preview .pv-back').disabled = !pHist.length;
-  $('#preview .pv-info').textContent = `${KM.P.screens.indexOf(sc) + 1} / ${KM.P.screens.length} · ${KM.elsOf(sc).filter(e => e.link).length} ${t('klikalnych elementów', 'clickable elements')}`;
+  $('#preview .pv-info').textContent = `${KM.P.screens.indexOf(sc) + 1} / ${KM.P.screens.length} · ${KM.elsOf(sc).filter(KM.isClick).length} ${t('klikalnych elementów', 'clickable elements')}`;
 }
-UI.previewBack = () => { if (pHist.length) showP(pHist.pop(), false); };
+function runAct(a) {
+  const k = a.dataset.act, v = a.dataset.v;
+  if (k === 'url') { if (v && /^https?:\/\//i.test(v)) window.open(v, '_blank', 'noopener'); else UI.toast('🌐 ' + (v || '?')); }
+  if (k === 'msg') { const m = $('#preview .pv-msg'); m.textContent = v; m.classList.remove('on'); void m.offsetWidth; m.classList.add('on'); }
+  if (k === 'toggle') { if (pShown.has(v)) pShown.delete(v); else pShown.add(v); const el = KM.el(v); if (el && !el.startHidden) { /* zwykły element – ukrywanie */ } showP(pCur); }
+}
+UI.previewBack = () => { if (pHist.length) { pShown = new Set(); showP(pHist.pop(), false); } };
 UI.endPreview = () => { UI.previewing = false; document.body.classList.remove('previewing'); $('#preview').style.display = 'none'; if (pCur && KM.scr(pCur)) { ED().curScr = pCur; } };
 UI.previewKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); UI.endPreview(); } else if (ev.key === 'Backspace' || ev.key === 'ArrowLeft') { ev.preventDefault(); UI.previewBack(); } };
 function previewEvents() {
   const box = $('#preview');
-  box.addEventListener('click', ev => { const a = ev.target.closest('.hot'); if (a) { ev.preventDefault(); const g = a.dataset.go; if (g === '@back') UI.previewBack(); else showP(g, true); return; }
+  box.addEventListener('click', ev => { const a = ev.target.closest('.hot'); if (a) { ev.preventDefault(); if (a.dataset.act) return runAct(a); const g = a.dataset.go; if (g === '@back') UI.previewBack(); else if (g) showP(g, true); return; }
     if (ev.target.closest('.pv-back')) return UI.previewBack(); if (ev.target.closest('.pv-x')) return UI.endPreview();
     if (ev.target.closest('.pv-wrap')) { box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 550); } });
   box.querySelector('.pv-sel').addEventListener('change', ev => showP(ev.target.value, true));
-  window.addEventListener('resize', () => { if (UI.previewing && pCur) showP(pCur, false); });
+  window.addEventListener('resize', () => { if (UI.previewing && pCur) showP(pCur); });
 }
 
 /* ---------- eksport ---------- */

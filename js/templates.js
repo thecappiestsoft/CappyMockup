@@ -21,7 +21,7 @@ KM.TEMPLATES = [
     let a = A.add; phoneTop(a, true);
     a('image', 135, 96, 120, 120, { r: 60 }); a('heading', 32, 240, 326, 40, { text: t('Witaj!', 'Welcome!'), align: 'middle' }); a('para', 32, 286, 326, 24, { text: t('Zaloguj się, aby zobaczyć swoje koła', 'Log in to see your clubs'), align: 'middle', size: 15, color: '#64748b' });
     a('input', 32, 336, 326, 64, { label: 'E-mail', icon: 'mail', placeholder: 'ola@szkola.pl' }); a('input', 32, 414, 326, 64, { label: t('Hasło', 'Password'), icon: 'lock', kind: 'password', text: 'tajne123' });
-    a('checkbox', 32, 494, 180, 24, { text: t('Zapamiętaj mnie', 'Remember me') }); a('link', 214, 494, 144, 24, { text: t('Nie pamiętasz hasła?', 'Forgot password?'), align: 'end', size: 13.5 });
+    a('checkbox', 32, 494, 180, 24, { text: t('Zapamiętaj mnie', 'Remember me') }); a('link', 214, 494, 144, 24, { text: t('Nie pamiętasz hasła?', 'Forgot password?'), align: 'end', size: 13.5 }, { act: { k: 'msg', v: t('Wysłaliśmy link do zmiany hasła 📧', 'We sent you a reset link 📧') }, fx: 'bright' });
     a('button', 32, 548, 326, 50, { text: t('Zaloguj się', 'Log in') }, { link: B.s.id }); a('text', 32, 616, 326, 20, { text: t('lub', 'or'), align: 'middle', size: 14, color: '#94a3b8' }); a('button', 32, 646, 326, 50, { text: t('Załóż konto', 'Sign up'), variant: 'outline' }); a('homebar', 0, 818, 390, 24);
     let b = B.add; phoneTop(b, false); b('navbar', 0, 28, 390, 60, { text: t('Cześć, Ola! 👋', 'Hi, Olivia! 👋'), left: 'menu', right: '' }); b('icon', 290, 46, 24, 24, { icon: 'bell', color: '#ffffff' }); b('avatar', 334, 40, 40, 40, { text: 'OK' }, { link: C.s.id });
     b('search', 16, 104, 358, 42, { placeholder: t('Szukaj kół i wydarzeń…', 'Search clubs and events…') }); b('tabs', 16, 160, 358, 38, { items: t('Wszystko\nSport\nMuzyka\nGry', 'All\nSport\nMusic\nGames'), pills: true });
@@ -52,9 +52,14 @@ KM.TEMPLATES = [
   { id: 'dashboard', icon: '📊', name: () => t('Panel nauczyciela (dashboard)', 'Teacher dashboard'), make() {
     const { P, scr } = mk(t('Dziennik – panel', 'Gradebook – dashboard'), 'color', '#0284c7');
     const { add: a } = scr(t('Panel', 'Dashboard'), 'browser', { url: 'https://dziennik.szkola.pl/panel', bg: '#f8fafc' });
-    a('sidebar', 0, 0, 240, 800, { text: '📘 ' + t('Dziennik', 'Gradebook'), dark: true }); a('search', 272, 20, 380, 42, { placeholder: t('Szukaj ucznia…', 'Find a student…') }); a('icon', 1156, 29, 24, 24, { icon: 'bell' }); a('badge', 1170, 22, 20, 18, { text: '3' }); a('avatar', 1206, 18, 46, 46, { text: 'AN' });
+    a('sidebar', 0, 0, 240, 800, { text: '📘 ' + t('Dziennik', 'Gradebook'), dark: true }); a('search', 272, 20, 340, 42, { placeholder: t('Szukaj ucznia…', 'Find a student…') });
+    const today = (() => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; })();
+    a('date', 630, 20, 200, 42, { text: today }); a('select', 846, 20, 150, 42, { text: t('Klasa 2a', 'Class 2a') });
+    const notif = a('menu', 950, 70, 300, 168, { items: t('bell Nowa ocena: Anna – 5\nchat Wiadomość od rodzica\ncalendar Zebranie jutro 17:00\n-\nlist Pokaż wszystkie', 'bell New grade: Anna – 5\nchat Message from a parent\ncalendar Meeting tomorrow 5 pm\n-\nlist Show all') }, { startHidden: true });
+    a('icon', 1156, 29, 24, 24, { icon: 'bell' }, { act: { k: 'toggle', v: notif.id }, fx: 'zoom' }); a('badge', 1170, 22, 20, 18, { text: '3' });
+    a('avatar', 1206, 18, 46, 46, { text: 'AN' }, { act: { k: 'msg', v: t('Zalogowano jako Anna Nowak', 'Signed in as Anna Nowak') }, fx: 'lift' });
     a('heading', 272, 84, 700, 40, { text: t('Dzień dobry, Pani Anno!', 'Good morning, Ms Anna!'), level: 2 });
-    [[t('28', '28'), t('uczniów w klasie', 'students')], ['4,6', t('średnia klasy', 'class average')], ['96%', t('frekwencja', 'attendance')], ['7', t('zadań do sprawdzenia', 'to mark')]].forEach(([a1, b1], i) => a('card', 272 + i * 244, 140, 228, 104, { title: a1, text: b1, image: false, button: '' }));
+    [[t('28', '28'), t('uczniów w klasie', 'students')], ['4,6', t('średnia klasy', 'class average')], ['96%', t('frekwencja', 'attendance')], ['7', t('zadań do sprawdzenia', 'to mark')]].forEach(([a1, b1], i) => a('card', 272 + i * 244, 140, 228, 104, { title: a1, text: b1, image: false, button: '' }, { act: { k: 'msg', v: b1 + ': ' + a1 }, fx: 'lift' }));
     a('chart', 272, 264, 600, 300, { kind: 'bar', values: '4.1, 4.3, 4.6, 4.4, 4.8, 4.6', title: t('Średnia ocen w miesiącach', 'Average grade per month'), frame: true });
     a('chart', 892, 264, 352, 300, { kind: 'donut', values: '92, 5, 3', title: t('Frekwencja', 'Attendance'), frame: true });
     a('table', 272, 588, 972, 180, { items: t('Uczeń, Klasa, Średnia, Frekwencja\nAnna Nowak, 2a, 5,2, 98%\nBartek Wiśniewski, 2a, 4,4, 91%\nCelina Lis, 2a, 4,9, 100%', 'Student, Class, Average, Attendance\nAnna Smith, 2a, 5.2, 98%\nBen Jones, 2a, 4.4, 91%\nClara Fox, 2a, 4.9, 100%') });

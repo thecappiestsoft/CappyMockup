@@ -7,10 +7,10 @@ const O = () => KM.office;
 const scrList = o => (o.what === 'all' ? KM.P.screens : o.what === 'canvas' ? [null] : [KM.ed.targetScreen()].filter(Boolean));
 const nameOf = sc => (sc ? sc.name : t('Cały projekt', 'Whole project'));
 IO.canvas = async (sc, o = {}) => O().svgToCanvas(KM.screenSVG(sc, { frame: o.frame !== false, mono: o.mono, bg: o.transparent ? '' : '#ffffff', title: o.title ? nameOf(sc) : '' }), o.scale || 2);
-const linkName = e => (e.link === '@back' ? t('poprzedni ekran (wstecz)', 'previous screen (back)') : (KM.scr(e.link) || {}).name || '?');
+const linkName = e => KM.actLabel(e) || '?';
 const elLabel = e => { const p = e.p || {}; const txt = p.text || p.title || p.label || p.placeholder || p.icon || ''; return `${KM.comp(e.type).name()}${txt ? ` „${String(txt).split('\n')[0].slice(0, 40)}”` : ''}`; };
 IO.elLabel = elLabel; IO.linkName = linkName;
-const interactions = sc => KM.elsOf(sc).filter(e => e.link).map(e => `${elLabel(e)} → ${linkName(e)}`);
+const interactions = sc => KM.elsOf(sc).filter(KM.isClick).map(e => `${elLabel(e)} → ${linkName(e)}`);
 
 /* ============ Markdown (specyfikacja) ============ */
 IO.toMarkdown = () => {
@@ -25,21 +25,30 @@ IO.toMarkdown = () => {
 
 /* ============ prototyp HTML (klikalny) ============ */
 IO.toPrototype = () => {
-  const P = KM.P; const parts = P.screens.map(sc => {
-    const fb = KM.frameBox(sc); const pad = 24; const svg = KM.screenSVG(sc, { frame: true, pad });
-    const hots = KM.elsOf(sc).filter(e => e.link).map(e => `<a class="hot" data-go="${esc(e.link)}" title="${esc(linkName(e))}" style="left:${(e.x - fb.x + pad) / (fb.w + pad * 2) * 100}%;top:${(e.y - fb.y + pad) / (fb.h + pad * 2) * 100}%;width:${e.w / (fb.w + pad * 2) * 100}%;height:${e.h / (fb.h + pad * 2) * 100}%"></a>`).join('');
-    return `<section class="scr" id="${esc(sc.id)}" data-name="${esc(sc.name)}"><div class="wrap" style="aspect-ratio:${fb.w + pad * 2}/${fb.h + pad * 2}">${svg.replace('<svg ', '<svg class="pic" ')}${hots}</div></section>`;
+  const P = KM.P; let css = '';
+  const parts = P.screens.map(sc => {
+    const fb = KM.frameBox(sc); const pad = 24; const W = fb.w + pad * 2, H = fb.h + pad * 2; const L = KM.ui.liveLayer(sc, fb, pad, W, H, null); css += L.css;
+    // elementy ukryte na starcie – osobne warstwy (pokazywane akcją)
+    const hidden = KM.elsOf(sc).filter(e => e.startHidden && !KM.isClick(e)).map(e => `<div class="live hid" id="h_${e.id}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></div>`).join('');
+    const hidClick = KM.elsOf(sc).filter(e => e.startHidden && KM.isClick(e)).map(e => e.id);
+    const svg = KM.screenSVG(sc, { frame: true, pad, hide: L.ids });
+    let html = L.html; for (const id of hidClick) html = html.replace(`id="h_${id}"`, `id="h_${id}" data-hid="1"`);
+    return `<section class="scr" id="${esc(sc.id)}" data-name="${esc(sc.name)}"><div class="wrap" style="aspect-ratio:${W}/${H}">${svg.replace('<svg ', '<svg class="pic" ')}${html}${hidden}<div class="msg"></div></div></section>`;
   }).join('');
+  // elementy klikalne ukryte na starcie też trzeba schować
   const start = P.start || (P.screens[0] || {}).id || '';
   return `<!DOCTYPE html><html lang="${KM.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(P.title)} – ${t('prototyp', 'prototype')}</title><style>
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{font-family:"Segoe UI",Arial,sans-serif;background:#e2e8f0;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:linear-gradient(100deg,#0f766e,#0891b2 60%,#6366f1);color:#fff}header b{flex:1;font-size:15px}header button,header select{border:0;border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}header button{background:rgba(255,255,255,.2);color:#fff}
 main{flex:1;display:flex;align-items:center;justify-content:center;padding:14px;min-height:0}.scr{display:none;height:100%;width:100%;align-items:center;justify-content:center}.scr.on{display:flex;animation:in .25s ease}
-.wrap{position:relative;max-height:100%;max-width:100%;height:100%}.pic{width:100%;height:100%;display:block}.hot{position:absolute;border-radius:6px;cursor:pointer}.hot:hover{background:rgba(99,102,241,.12);outline:2px solid rgba(99,102,241,.6)}
-body.flash .hot{background:rgba(250,204,21,.35);outline:2px solid #f59e0b}footer{text-align:center;font-size:12px;color:#64748b;padding:4px}@keyframes in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+.wrap{position:relative;max-height:100%;max-width:100%;height:100%}.pic{width:100%;height:100%;display:block}.hot,.live{position:absolute;display:block}.hot{z-index:2}.live{z-index:4}.hot{cursor:pointer}.hot svg,.live svg{width:100%;height:100%;display:block;overflow:visible}[data-hid],.hid{display:none}.shown{display:block!important}
+body.flash .hot{outline:2px solid #f59e0b;background:rgba(250,204,21,.3)}.msg{position:absolute;left:50%;top:10%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s}.msg.on{opacity:1}
+footer{text-align:center;font-size:12px;color:#64748b;padding:4px}@keyframes in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+${css}
 </style></head><body><header><b>▶ ${esc(P.title)}</b><button id="bk">← ${t('Wstecz', 'Back')}</button><select id="sel">${P.screens.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></header><main>${parts}</main><footer>${t('Kliknij elementy makiety. Kliknięcie w puste miejsce pokaże obszary klikalne.', 'Click the mockup elements. Clicking an empty area highlights the clickable areas.')} · KapiMockup · © 2026 CappySoft.pl</footer>
-<script>var hist=[],cur=null;function show(id,push){var el=document.getElementById(id);if(!el)return;if(cur&&push)hist.push(cur);document.querySelectorAll('.scr').forEach(function(s){s.classList.toggle('on',s===el)});cur=id;document.getElementById('sel').value=id;location.hash=id;}
-document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
+<script>var hist=[],cur=null,mt=0;function show(id,push){var el=document.getElementById(id);if(!el)return;if(cur&&push)hist.push(cur);document.querySelectorAll('.scr').forEach(function(s){s.classList.toggle('on',s===el)});document.querySelectorAll('.shown').forEach(function(x){x.classList.remove('shown')});cur=id;document.getElementById('sel').value=id;location.hash=id;}
+function act(a){var k=a.dataset.act,v=a.dataset.v||'';if(k==='url'){if(/^https?:\\/\\//i.test(v))window.open(v,'_blank','noopener');}else if(k==='msg'){var m=document.querySelector('.scr.on .msg');m.textContent=v;m.classList.add('on');clearTimeout(mt);mt=setTimeout(function(){m.classList.remove('on')},2200);}else if(k==='toggle'){var x=document.getElementById('h_'+v);if(x)x.classList.toggle('shown');}}
+document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();if(a.dataset.act)return act(a);var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else if(g)show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
 document.getElementById('bk').onclick=function(){if(hist.length)show(hist.pop(),false)};document.getElementById('sel').onchange=function(e){show(e.target.value,true)};
 document.addEventListener('keydown',function(e){if(e.key==='Backspace'||e.key==='ArrowLeft'){if(hist.length)show(hist.pop(),false)}});show((location.hash||'').slice(1)||${JSON.stringify(start)},false);<\/script></body></html>`;
 };
@@ -49,7 +58,7 @@ const H = (s) => esc(s == null ? '' : s);
 const iconSvg = (name, size = 20) => (KM.ICONS[name] ? `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${name === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${KM.ICONS[name]}"/></svg>` : '');
 function htmlOf(e) {
   const p = e.p; const L = KM.lines;
-  const go = e.link ? ` onclick="go('${e.link}')" style="cursor:pointer"` : '';
+  const go = '';
   const raw = () => `<div class="raw"${go}>${KM.screenSVG ? `<svg width="${e.w}" height="${e.h}" viewBox="0 0 ${e.w} ${e.h}">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg>` : ''}</div>`;
   switch (e.type) {
     case 'text': return `<p class="txt" style="font-size:${p.size || 16}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.bold ? ';font-weight:700' : ''}${p.color ? ';color:' + p.color : ''}"${go}>${H(p.text).replace(/\n/g, '<br>')}</p>`;
@@ -92,7 +101,7 @@ function htmlOf(e) {
 }
 IO.toCode = () => {
   const P = KM.P; const acc = P.accent || '#4f46e5';
-  const secs = P.screens.map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${sc.id}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${sc.bg}` : ''}">\n${KM.elsOf(sc).map(e => { const s = KM.screenOf(e); return `    <div class="el ${e.type}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px">${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
+  const secs = P.screens.map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${sc.id}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${sc.bg}` : ''}">\n${KM.elsOf(sc).map(e => { const s = KM.screenOf(e); const a = e.act; const on = e.link ? ` onclick="go('${e.link}')"` : a ? (a.k === 'url' ? ` onclick="window.open('${esc(String(a.v || '').replace(/'/g, ''))}','_blank')"` : a.k === 'msg' ? ` onclick="say('${esc(String(a.v || '').replace(/'/g, '’'))}')"` : ` onclick="toggle('el_${a.v}')"`) : ''; return `    <div class="el ${e.type}${KM.isClick(e) ? ' click' : ''}" id="el_${e.id}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px${e.startHidden ? ';display:none' : ''}"${on}>${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
   const css = `:root{--acc:${acc};--line:#cbd5e1;--muted:#64748b;--soft:#f1f5f9}
 *{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#e2e8f0;color:#1e293b;display:flex;flex-direction:column;align-items:center;gap:32px;padding:32px}
 .screen{position:relative;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.15);border-radius:12px;overflow:hidden;display:none}.screen.on{display:block}
@@ -118,6 +127,7 @@ table{width:100%;height:100%;border-collapse:collapse;font-size:14px}th,td{borde
 .icon{display:grid;place-items:center;width:100%;height:100%}.raw svg{display:block}
 nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;gap:8px;flex-wrap:wrap}nav.switch button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}nav.switch button.on{background:var(--acc);color:#fff;border-color:var(--acc)}`;
   const start = P.start || (P.screens[0] || {}).id || '';
+  const fxc = P.els.filter(KM.isClick).map(e => { const f = KM.fxCSS(e); return `#el_${e.id}{${f.base}}\n#el_${e.id}:hover{${f.hover}}\n#el_${e.id}:active{${f.active}}`; }).join('\n');
   return `<!DOCTYPE html>
 <html lang="${KM.lang}">
 <head>
@@ -127,6 +137,9 @@ nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;bord
   <!-- Kod wygenerowany przez KapiMockup (CappySoft.pl). Każdy element ma pozycję bezwzględną – dobry punkt wyjścia do własnego układu (flexbox / grid). -->
   <style>
 ${css}
+.el.click{cursor:pointer;z-index:2}.say{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 18px;border-radius:12px;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,.3);z-index:9}
+/* efekty elementów klikalnych (z KapiMockup: podświetlenie i własny CSS) */
+${fxc}
   </style>
 </head>
 <body>
@@ -140,6 +153,8 @@ ${secs}
       document.querySelectorAll('nav.switch button').forEach(function (b) { b.classList.toggle('on', b.dataset.s === id); });
       cur = id;
     }
+    function toggle(id) { var x = document.getElementById(id); if (x) x.style.display = x.style.display === 'none' ? '' : 'none'; }
+    function say(t) { var m = document.createElement('div'); m.className = 'say'; m.textContent = t; document.body.appendChild(m); setTimeout(function () { m.remove(); }, 2200); }
     go(${JSON.stringify(start)}); hist = [];
   <\/script>
 </body>
