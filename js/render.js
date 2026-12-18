@@ -30,7 +30,7 @@ KM.drawEl = (e, o = {}) => {
   let inner = ''; try { inner = c.draw(e, S, e.id); } catch (err) { console.error(err); inner = S.xbox(0, 0, e.w, e.h); }
   const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${e.id}"`;
   const badge = !o.plain && clk && KM.P.showLinks ? `<g class="km-badge" transform="translate(${F(e.w - 4)},-6)"><circle r="8" fill="#6366f1" stroke="#fff" stroke-width="1.5"/><path d="M-2.5 -4.5L-0.5 0.5H2.5L0 4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><title>${KM.esc(KM.actLabel(e))}</title></g>` : '';
-  const op = !o.plain && (e.hidden ? 0.25 : e.startHidden ? 0.55 : 1);
+  const op = !o.plain && (e.hidden ? 0.25 : 1);
   return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${op && op < 1 ? ` opacity="${op}"` : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}${badge}</g>`;
 };
 
@@ -63,7 +63,11 @@ KM.drawScreen = (sc, els, o = {}) => {
   const bg = o.mono ? '#ffffff' : sc.bg || '#ffffff';
   let s = fr.back + `<defs><clipPath id="${cid}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}"/></clipPath></defs>`;
   s += `<rect class="km-scr-bg" data-scr="${sc.id}" x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}" fill="${bg}"/>`;
-  s += `<g clip-path="url(#${cid})">${els.map(e => KM.drawEl(e, o)).join('')}</g>` + fr.front;
+  // elementy „ukryte na starcie”: w edytorze na wierzchu z oznaczeniem, w eksportach statycznych pominięte (ekran w stanie początkowym)
+  const vis = els.filter(e => !e.startHidden), hid = els.filter(e => e.startHidden);
+  const showHid = !o.plain ? KM.P.showHidden !== false : !!o.showHidden;
+  s += `<g clip-path="url(#${cid})">${vis.map(e => KM.drawEl(e, o)).join('')}${showHid ? hid.map(e => KM.drawEl(e, o)).join('') : ''}</g>` + fr.front;
+  if (!o.plain && showHid) s += hid.map(e => `<g class="km-hidtag" pointer-events="none"><rect x="${F(e.x - 3)}" y="${F(e.y - 3)}" width="${F(e.w + 6)}" height="${F(e.h + 6)}" rx="6" fill="none" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="6 4"/><g transform="translate(${F(e.x - 3)},${F(e.y - 22)})"><rect width="118" height="18" rx="9" fill="#6366f1"/><text x="9" y="13" font-size="11" font-weight="700" fill="#fff" font-family="${esc(KM.FONT)}">🙈 ${esc(t('ukryty na starcie', 'hidden at start'))}</text></g></g>`).join('');
   if (!o.plain) { const fb = KM.frameBox(sc); s += `<g class="km-scr-lbl${o.selScr === sc.id ? ' sel' : ''}" data-scr="${sc.id}"><rect x="${F(fb.x)}" y="${F(fb.y - 30)}" width="${Math.max(80, fb.w)}" height="26" fill="transparent"/><text x="${F(fb.x + 2)}" y="${F(fb.y - 11)}" font-size="14" font-weight="600" font-family="${esc(KM.FONT)}">${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}<tspan font-weight="400" opacity="0.6">  ${sc.w}×${sc.h}</tspan></text></g>`; }
   return s;
 };
