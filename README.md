@@ -1,5 +1,7 @@
 # 🦫 KapiMockup
 
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiMockup na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimockup/)
+
 **Projektant makiet aplikacji mobilnych, stron WWW i programów, działający w przeglądarce.** Przeciągasz na ekran przyciski, pola, menu i karty, łączysz ekrany, a potem klikasz **▶ Podgląd** i testujesz prototyp jak prawdziwą aplikację. Gotowy projekt wyeksportujesz do obrazu, PDF, Worda, PowerPointa, klikalnej strony HTML albo **kodu HTML + CSS**.
 
 Program działa bez instalacji i bez internetu, a pliki zostają na Twoim komputerze.
