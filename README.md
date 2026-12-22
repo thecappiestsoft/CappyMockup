@@ -102,13 +102,14 @@ Styl zmienia się jednym kliknięciem dla całego projektu.
 
 Czysty JavaScript bez bibliotek i bez kroku budowania.
 
-- `js/util.js`: tekst, geometria, ZIP, kompresja, pobieranie
+- `js/kapi-office.js`: wspólny moduł KapiOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
+- `js/util.js`: tekst, geometria, pobieranie
 - `js/style.js`: style rysowania (szkic z „drżeniem” kreski, szkielet, kolor, druk) i ikony
 - `js/comps.js`: 55 elementów, czyli ich wygląd, wartości domyślne i pola właściwości
 - `js/model.js`: projekt, ekrany i urządzenia, elementy, historia
 - `js/render.js`: ramki urządzeń, ekrany, strzałki przejść, eksport SVG
 - `js/templates.js`: przykłady
-- `js/office.js`: rasteryzacja, BMP, PDF, DOCX, PPTX
+- `js/office.js`: podłączenie KapiOffice do aplikacji
 - `js/editor.js`: widok, zaznaczanie, prowadnice, zmiana rozmiaru, edycja tekstu, schowek
 - `js/io.js`: eksporty (w tym prototyp i kod HTML+CSS), import, druk
 - `js/ui.js`: menu, paleta z miniaturami, ekrany, warstwy, właściwości, podgląd prototypu, okna
