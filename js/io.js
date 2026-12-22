@@ -1,7 +1,7 @@
 /* KapiMockup · eksport i import: obrazy, PDF, Word, PowerPoint, prototyp HTML, kod HTML+CSS, draw.io, Excalidraw, Markdown, druk */
 'use strict';
 (function () {
-const { t, esc, xesc, download, safeName, readFileAs } = KM;
+const { t, esc, xesc, color, num, geo, jsAttr, jsVal, download, safeName, readFileAs } = KM;
 const IO = KM.io = {};
 const O = () => KM.office;
 const scrList = o => (o.what === 'all' ? KM.P.screens : o.what === 'canvas' ? [null] : [KM.ed.targetScreen()].filter(Boolean));
@@ -13,12 +13,14 @@ IO.elLabel = elLabel; IO.linkName = linkName;
 const interactions = sc => KM.elsOf(sc).filter(KM.isClick).map(e => `${elLabel(e)} → ${linkName(e)}`);
 
 /* ============ Markdown (specyfikacja) ============ */
+/** znaki, które w Markdown stałyby się znacznikiem HTML albo odnośnikiem */
+const md = s => String(s == null ? '' : s).replace(/&(?=lt;)/g, '&amp;').replace(/</g, '&lt;').replace(/\]\(/g, ']\\(');
 IO.toMarkdown = () => {
-  const L = [`# ${KM.P.title}`, '', `${t('Ekranów', 'Screens')}: ${KM.P.screens.length} · ${t('styl', 'style')}: ${KM.STYLES[KM.P.style] ? KM.STYLES[KM.P.style]() : KM.P.style}`, ''];
+  const L = [`# ${md(KM.P.title)}`, '', `${t('Ekranów', 'Screens')}: ${KM.P.screens.length} · ${t('styl', 'style')}: ${KM.STYLES[KM.P.style] ? KM.STYLES[KM.P.style]() : md(KM.P.style)}`, ''];
   for (const sc of KM.P.screens) {
-    L.push(`## ${KM.P.start === sc.id ? '▶ ' : ''}${sc.name}`, '', `*${KM.DEV[sc.device] ? KM.DEV[sc.device].name() : sc.device}, ${sc.w}×${sc.h}*`, ''); if (sc.notes) L.push(sc.notes, '');
-    const it = interactions(sc); if (it.length) { L.push(`**${t('Przejścia', 'Interactions')}:**`, ''); it.forEach(x => L.push(`- ${x}`)); L.push(''); }
-    L.push(`**${t('Elementy', 'Elements')}:**`, ''); KM.elsOf(sc).slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(e => L.push(`- ${elLabel(e)}`)); L.push('');
+    L.push(`## ${KM.P.start === sc.id ? '▶ ' : ''}${md(sc.name)}`, '', `*${KM.DEV[sc.device] ? KM.DEV[sc.device].name() : md(sc.device)}, ${md(sc.w)}×${md(sc.h)}*`, ''); if (sc.notes) L.push(md(sc.notes), '');
+    const it = interactions(sc); if (it.length) { L.push(`**${t('Przejścia', 'Interactions')}:**`, ''); it.forEach(x => L.push(`- ${md(x)}`)); L.push(''); }
+    L.push(`**${t('Elementy', 'Elements')}:**`, ''); KM.elsOf(sc).slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(e => L.push(`- ${md(elLabel(e))}`)); L.push('');
   }
   return L.join('\n');
 };
@@ -29,10 +31,10 @@ IO.toPrototype = () => {
   const parts = P.screens.map(sc => {
     const fb = KM.frameBox(sc); const pad = 24; const W = fb.w + pad * 2, H = fb.h + pad * 2; const L = KM.ui.liveLayer(sc, fb, pad, W, H, null); css += L.css;
     // elementy ukryte na starcie – osobne warstwy (pokazywane akcją)
-    const hidden = KM.elsOf(sc).filter(e => e.startHidden && !KM.isClick(e)).map(e => `<div class="live hid" id="h_${e.id}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></div>`).join('');
-    const hidClick = KM.elsOf(sc).filter(e => e.startHidden && KM.isClick(e)).map(e => e.id);
+    const hidden = KM.elsOf(sc).filter(e => e.startHidden && !KM.isClick(e)).map(geo).map(e => `<div class="live hid" id="h_${esc(e.id)}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></div>`).join('');
+    const hidClick = KM.elsOf(sc).filter(e => e.startHidden && KM.isClick(e)).map(e => esc(e.id));
     const svg = KM.screenSVG(sc, { frame: true, pad, hide: L.ids });
-    let html = L.html; for (const id of hidClick) html = html.replace(`id="h_${id}"`, `id="h_${id}" data-hid="1"`);
+    let html = L.html; for (const id of hidClick) html = html.replace(`id="h_${id}"`, m => m + ' data-hid="1"');
     return `<section class="scr" id="${esc(sc.id)}" data-name="${esc(sc.name)}"><div class="wrap" style="aspect-ratio:${W}/${H}">${svg.replace('<svg ', '<svg class="pic" ')}${html}${hidden}<div class="msg"></div></div></section>`;
   }).join('');
   // elementy klikalne ukryte na starcie też trzeba schować
@@ -50,33 +52,35 @@ ${css}
 function act(a){var k=a.dataset.act,v=a.dataset.v||'';if(k==='url'){if(/^https?:\\/\\//i.test(v))window.open(v,'_blank','noopener');}else if(k==='msg'){var m=document.querySelector('.scr.on .msg');m.textContent=v;m.classList.add('on');clearTimeout(mt);mt=setTimeout(function(){m.classList.remove('on')},2200);}else if(k==='toggle'){var x=document.getElementById('h_'+v);if(x)x.classList.toggle('shown');}}
 document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();if(a.dataset.act)return act(a);var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else if(g)show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
 document.getElementById('bk').onclick=function(){if(hist.length)show(hist.pop(),false)};document.getElementById('sel').onchange=function(e){show(e.target.value,true)};
-document.addEventListener('keydown',function(e){if(e.key==='Backspace'||e.key==='ArrowLeft'){if(hist.length)show(hist.pop(),false)}});show((location.hash||'').slice(1)||${JSON.stringify(start)},false);<\/script></body></html>`;
+document.addEventListener('keydown',function(e){if(e.key==='Backspace'||e.key==='ArrowLeft'){if(hist.length)show(hist.pop(),false)}});show((location.hash||'').slice(1)||${jsVal(start)},false);<\/script></body></html>`;
 };
 
 /* ============ kod HTML + CSS ============ */
 const H = (s) => esc(s == null ? '' : s);
 const iconSvg = (name, size = 20) => (KM.ICONS[name] ? `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${name === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${KM.ICONS[name]}"/></svg>` : '');
+const px = (v, d) => num(v, d, 0, 2000);
 function htmlOf(e) {
+  e = geo(e);
   const p = e.p; const L = KM.lines;
-  const go = '';
+  const go = '', lv = KM.oneOf(+p.level, [1, 2, 3], 1);
   const raw = () => `<div class="raw"${go}>${KM.screenSVG ? `<svg width="${e.w}" height="${e.h}" viewBox="0 0 ${e.w} ${e.h}">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg>` : ''}</div>`;
   switch (e.type) {
-    case 'text': return `<p class="txt" style="font-size:${p.size || 16}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.bold ? ';font-weight:700' : ''}${p.color ? ';color:' + p.color : ''}"${go}>${H(p.text).replace(/\n/g, '<br>')}</p>`;
-    case 'heading': return `<h${p.level || 1} style="text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.color ? ';color:' + p.color : ''}"${go}>${H(p.text)}</h${p.level || 1}>`;
-    case 'para': return `<p style="font-size:${p.size || 14}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.color ? ';color:' + p.color : ''}">${H(p.text)}</p>`;
-    case 'link': return `<a href="#" style="font-size:${p.size || 15}px"${go}>${H(p.text)}</a>`;
-    case 'button': return `<button class="btn ${p.variant || 'primary'}${p.pill ? ' pill' : ''}"${p.disabled ? ' disabled' : ''}${p.color ? ` style="--acc:${p.color}"` : ''}${go}>${p.icon ? iconSvg(p.icon, 18) : ''}${H(p.text)}</button>`;
+    case 'text': return `<p class="txt" style="font-size:${px(p.size, 16) || 16}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.bold ? ';font-weight:700' : ''}${color(p.color) ? ';color:' + color(p.color) : ''}"${go}>${H(p.text).replace(/\n/g, '<br>')}</p>`;
+    case 'heading': return `<h${lv} style="text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${color(p.color) ? ';color:' + color(p.color) : ''}"${go}>${H(p.text)}</h${lv}>`;
+    case 'para': return `<p style="font-size:${px(p.size, 14) || 14}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${color(p.color) ? ';color:' + color(p.color) : ''}">${H(p.text)}</p>`;
+    case 'link': return `<a href="#" style="font-size:${px(p.size, 15) || 15}px"${go}>${H(p.text)}</a>`;
+    case 'button': return `<button class="btn ${H(p.variant || 'primary')}${p.pill ? ' pill' : ''}"${p.disabled ? ' disabled' : ''}${color(p.color) ? ` style="--acc:${color(p.color)}"` : ''}${go}>${p.icon ? iconSvg(p.icon, 18) : ''}${H(p.text)}</button>`;
     case 'input': case 'date': case 'search': return `<label class="field">${p.label ? `<span>${H(p.label)}</span>` : ''}<input type="${e.type === 'search' ? 'search' : p.kind === 'password' ? 'password' : p.kind === 'email' ? 'email' : p.kind === 'number' ? 'number' : 'text'}" placeholder="${H(p.placeholder || '')}" value="${H(p.text || '')}"${p.disabled ? ' disabled' : ''}></label>`;
     case 'textarea': return `<textarea placeholder="${H(p.placeholder || '')}">${H(p.text || '')}</textarea>`;
     case 'checkbox': return `<label class="chk"><input type="checkbox"${p.on ? ' checked' : ''}${p.disabled ? ' disabled' : ''}> ${H(p.text)}</label>`;
-    case 'radio': return `<label class="chk"><input type="radio" name="r${e.id}"${p.on ? ' checked' : ''}> ${H(p.text)}</label>`;
-    case 'radios': return `<div class="group">${L(p.items).map((s, i) => `<label class="chk"><input type="${p.multi ? 'checkbox' : 'radio'}" name="g${e.id}"${i + 1 === +p.sel ? ' checked' : ''}> ${H(s)}</label>`).join('')}</div>`;
+    case 'radio': return `<label class="chk"><input type="radio" name="r${H(e.id)}"${p.on ? ' checked' : ''}> ${H(p.text)}</label>`;
+    case 'radios': return `<div class="group">${L(p.items).map((s, i) => `<label class="chk"><input type="${p.multi ? 'checkbox' : 'radio'}" name="g${H(e.id)}"${i + 1 === +p.sel ? ' checked' : ''}> ${H(s)}</label>`).join('')}</div>`;
     case 'toggle': return `<label class="chk sw"><input type="checkbox" role="switch"${p.on ? ' checked' : ''}> ${H(p.text)}</label>`;
     case 'select': return `<label class="field">${p.label ? `<span>${H(p.label)}</span>` : ''}<select><option>${H(p.text)}</option></select></label>`;
     case 'slider': return `<input type="range" value="${+p.value || 0}">`;
     case 'stepper': return `<input type="number" class="num" value="${+p.value || 0}">`;
     case 'progress': return `<progress value="${+p.value || 0}" max="100"></progress>`;
-    case 'rating': return `<span class="stars">${'★'.repeat(+p.value || 0)}${'☆'.repeat(5 - (+p.value || 0))}</span>`;
+    case 'rating': return `<span class="stars">${'★'.repeat(num(p.value, 0, 0, 5))}${'☆'.repeat(5 - Math.floor(num(p.value, 0, 0, 5)))}</span>`;
     case 'chip': return `<span class="chip${p.on ? ' on' : ''}">${H(p.text)}${p.x ? ' ×' : ''}</span>`;
     case 'navbar': return `<header class="appbar${p.filled ? ' filled' : ''}"${go}>${p.left ? `<button class="ib">${iconSvg(p.left)}</button>` : ''}<strong${p.center ? ' class="c"' : ''}>${H(p.text)}</strong>${String(p.right || '').split(/[\s,]+/).filter(Boolean).map(n => `<button class="ib">${iconSvg(n)}</button>`).join('')}</header>`;
     case 'webnav': return `<nav class="webnav${p.dark ? ' dark' : ''}"><b class="logo">${H(p.text)}</b><ul>${L(p.items).map((s, i) => `<li><a href="#"${i + 1 === +p.sel ? ' class="on"' : ''}>${H(s)}</a></li>`).join('')}</ul>${p.button ? `<button class="btn primary">${H(p.button)}</button>` : ''}</nav>`;
@@ -88,20 +92,20 @@ function htmlOf(e) {
     case 'list': return `<ul class="list">${L(p.items).map(r => { const [a, b] = r.split('|').map(x => x.trim()); return `<li><b>${H(a)}</b>${b ? `<small>${H(b)}</small>` : ''}</li>`; }).join('')}</ul>`;
     case 'table': { const rows = L(p.items).map(r => r.split(/\s*[|\t]\s*|,\s+/)); return `<table>${rows.map((r, i) => `<tr>${r.map(c => (i === 0 && p.header ? `<th>${H(c)}</th>` : `<td>${H(c)}</td>`)).join('')}</tr>`).join('')}</table>`; }
     case 'modal': return `<dialog open class="modal"><h3>${H(p.title)}</h3><p>${H(p.text)}</p><div class="row">${String(p.buttons || '').split(',').map((s, i, a) => `<button class="btn ${i === a.length - 1 ? 'primary' : 'secondary'}">${H(s.trim())}</button>`).join('')}</div></dialog>`;
-    case 'alert': return `<div class="alert ${p.kind || 'info'}" role="alert">${H(p.text)}</div>`;
+    case 'alert': return `<div class="alert ${H(p.kind || 'info')}" role="alert">${H(p.text)}</div>`;
     case 'accordion': return `<div class="acc">${L(p.items).map((s, i) => `<details${i + 1 === +p.open ? ' open' : ''}><summary>${H(s)}</summary><p>…</p></details>`).join('')}</div>`;
-    case 'image': return p.src ? `<img src="${H(p.src)}" alt="${H(p.text || '')}" style="object-fit:${p.fit === 'meet' ? 'contain' : 'cover'};border-radius:${p.r || 0}px">` : `<div class="img" style="border-radius:${p.r || 0}px"${go}>${H(p.text || '')}</div>`;
-    case 'icon': return `<span class="icon"${p.color ? ` style="color:${p.color}"` : ''}${go}>${iconSvg(p.icon, Math.min(e.w, e.h))}</span>`;
+    case 'image': return p.src ? `<img src="${H(p.src)}" alt="${H(p.text || '')}" style="object-fit:${p.fit === 'meet' ? 'contain' : 'cover'};border-radius:${px(p.r, 0)}px">` : `<div class="img" style="border-radius:${px(p.r, 0)}px"${go}>${H(p.text || '')}</div>`;
+    case 'icon': return `<span class="icon"${color(p.color) ? ` style="color:${color(p.color)}"` : ''}${go}>${iconSvg(p.icon, Math.min(e.w, e.h))}</span>`;
     case 'avatar': return `<span class="avatar${p.square ? ' sq' : ''}"${go}>${H(p.text || '')}</span>`;
     case 'badge': return `<span class="badge">${H(p.text)}</span>`;
-    case 'rect': return `<div class="box" style="${p.fill ? `background:${p.fill};` : ''}${p.stroke ? `border-color:${p.stroke};` : ''}border-radius:${p.r == null ? 6 : p.r}px${p.fill ? `;color:${KM.textOn(p.fill)}` : ''}"${go}>${H(p.text || '')}</div>`;
-    case 'ellipse': return `<div class="box" style="border-radius:50%${p.fill ? `;background:${p.fill}` : ''}"${go}>${H(p.text || '')}</div>`;
+    case 'rect': return `<div class="box" style="${color(p.fill) ? `background:${color(p.fill)};` : ''}${color(p.stroke) ? `border-color:${color(p.stroke)};` : ''}border-radius:${px(p.r, 6)}px${color(p.fill) ? `;color:${KM.textOn(p.fill)}` : ''}"${go}>${H(p.text || '')}</div>`;
+    case 'ellipse': return `<div class="box" style="border-radius:50%${color(p.fill) ? `;background:${color(p.fill)}` : ''}"${go}>${H(p.text || '')}</div>`;
     default: return raw();
   }
 }
 IO.toCode = () => {
-  const P = KM.P; const acc = P.accent || '#4f46e5';
-  const secs = P.screens.map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${sc.id}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${sc.bg}` : ''}">\n${KM.elsOf(sc).map(e => { const s = KM.screenOf(e); const a = e.act; const on = e.link ? ` onclick="go('${e.link}')"` : a ? (a.k === 'url' ? ` onclick="window.open('${esc(String(a.v || '').replace(/'/g, ''))}','_blank')"` : a.k === 'msg' ? ` onclick="say('${esc(String(a.v || '').replace(/'/g, '’'))}')"` : ` onclick="toggle('el_${a.v}')"`) : ''; return `    <div class="el ${e.type}${KM.isClick(e) ? ' click' : ''}" id="el_${e.id}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px${e.startHidden ? ';display:none' : ''}"${on}>${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
+  const P = KM.P; const acc = color(P.accent, '#4f46e5');
+  const secs = P.screens.map(geo).map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${H(sc.id)}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${color(sc.bg, '#ffffff')}` : ''}">\n${KM.elsOf(sc).map(geo).map(e => { const s = geo(KM.screenOf(e)); const a = e.act; const on = e.link ? ` onclick="go(${jsAttr(e.link)})"` : a ? (a.k === 'url' && /^https?:\/\//i.test(a.v) ? ` onclick="window.open(${jsAttr(a.v)},'_blank')"` : a.k === 'toggle' ? ` onclick="toggle(${jsAttr('el_' + a.v)})"` : ` onclick="say(${jsAttr(a.v)})"`) : ''; return `    <div class="el ${e.type}${KM.isClick(e) ? ' click' : ''}" id="el_${H(e.id)}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px${e.startHidden ? ';display:none' : ''}"${on}>${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
   const css = `:root{--acc:${acc};--line:#cbd5e1;--muted:#64748b;--soft:#f1f5f9}
 *{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#e2e8f0;color:#1e293b;display:flex;flex-direction:column;align-items:center;gap:32px;padding:32px}
 .screen{position:relative;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.15);border-radius:12px;overflow:hidden;display:none}.screen.on{display:block}
@@ -127,7 +131,7 @@ table{width:100%;height:100%;border-collapse:collapse;font-size:14px}th,td{borde
 .icon{display:grid;place-items:center;width:100%;height:100%}.raw svg{display:block}
 nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;gap:8px;flex-wrap:wrap}nav.switch button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}nav.switch button.on{background:var(--acc);color:#fff;border-color:var(--acc)}`;
   const start = P.start || (P.screens[0] || {}).id || '';
-  const fxc = P.els.filter(KM.isClick).map(e => { const f = KM.fxCSS(e); return `#el_${e.id}{${f.base}}\n#el_${e.id}:hover{${f.hover}}\n#el_${e.id}:active{${f.active}}`; }).join('\n');
+  const fxc = P.els.filter(KM.isClick).map(e => { const f = KM.fxCSS(e), q = '#' + CSS.escape('el_' + e.id); return `${q}{${f.base}}\n${q}:hover{${f.hover}}\n${q}:active{${f.active}}`; }).join('\n');
   return `<!DOCTYPE html>
 <html lang="${KM.lang}">
 <head>
@@ -143,7 +147,7 @@ ${fxc}
   </style>
 </head>
 <body>
-  <nav class="switch">${P.screens.map(s => `<button onclick="go('${s.id}')" data-s="${s.id}">${H(s.name)}</button>`).join('')}</nav>
+  <nav class="switch">${P.screens.map(s => `<button onclick="go(${jsAttr(s.id)})" data-s="${H(s.id)}">${H(s.name)}</button>`).join('')}</nav>
 ${secs}
   <script>
     var hist = [], cur = null;
@@ -155,7 +159,7 @@ ${secs}
     }
     function toggle(id) { var x = document.getElementById(id); if (x) x.style.display = x.style.display === 'none' ? '' : 'none'; }
     function say(t) { var m = document.createElement('div'); m.className = 'say'; m.textContent = t; document.body.appendChild(m); setTimeout(function () { m.remove(); }, 2200); }
-    go(${JSON.stringify(start)}); hist = [];
+    go(${jsVal(start)}); hist = [];
   <\/script>
 </body>
 </html>
@@ -163,12 +167,14 @@ ${secs}
 };
 
 /* ============ draw.io ============ */
-const DS = { button: e => `rounded=1;whiteSpace=wrap;html=1;fillColor=${e.p.variant === 'secondary' ? '#f1f5f9' : e.p.variant === 'outline' || e.p.variant === 'link' ? '#ffffff' : KM.P.accent};fontColor=${e.p.variant === 'secondary' ? '#1e293b' : e.p.variant === 'outline' || e.p.variant === 'link' ? KM.P.accent : '#ffffff'};strokeColor=${KM.P.accent};fontStyle=1;`, input: () => 'rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#64748b;', text: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;', heading: () => 'text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;', para: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#475569;', link: () => 'text;html=1;fontColor=#2563eb;fontStyle=4;', ellipse: () => 'ellipse;whiteSpace=wrap;html=1;', avatar: () => 'ellipse;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#94a3b8;', image: () => 'shape=mxgraph.mockup.graphics.simpleIcon;html=1;fillColor=#f1f5f9;strokeColor=#94a3b8;', note: () => 'shape=note;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#d6b656;align=left;verticalAlign=top;spacing=8;', checkbox: () => 'text;html=1;align=left;', line: () => 'line;html=1;strokeWidth=2;', arrow: () => 'shape=singleArrow;html=1;' };
+const DS = { button: e => `rounded=1;whiteSpace=wrap;html=1;fillColor=${e.p.variant === 'secondary' ? '#f1f5f9' : e.p.variant === 'outline' || e.p.variant === 'link' ? '#ffffff' : color(KM.P.accent, '#4f46e5')};fontColor=${e.p.variant === 'secondary' ? '#1e293b' : e.p.variant === 'outline' || e.p.variant === 'link' ? color(KM.P.accent, '#4f46e5') : '#ffffff'};strokeColor=${color(KM.P.accent, '#4f46e5')};fontStyle=1;`, input: () => 'rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#64748b;', text: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;', heading: () => 'text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;', para: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#475569;', link: () => 'text;html=1;fontColor=#2563eb;fontStyle=4;', ellipse: () => 'ellipse;whiteSpace=wrap;html=1;', avatar: () => 'ellipse;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#94a3b8;', image: () => 'shape=mxgraph.mockup.graphics.simpleIcon;html=1;fillColor=#f1f5f9;strokeColor=#94a3b8;', note: () => 'shape=note;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#d6b656;align=left;verticalAlign=top;spacing=8;', checkbox: () => 'text;html=1;align=left;', line: () => 'line;html=1;strokeWidth=2;', arrow: () => 'shape=singleArrow;html=1;' };
 const dlabel = e => { const p = e.p || {}; if (['list', 'table', 'tabs', 'webnav', 'sidebar', 'menu', 'bottomnav', 'breadcrumb', 'accordion', 'steps', 'radios'].includes(e.type)) return KM.lines(p.items).join('<br>'); if (e.type === 'checkbox' || e.type === 'radio' || e.type === 'toggle') return (p.on ? '☑ ' : '☐ ') + (p.text || ''); return p.text || p.title || p.placeholder || p.label || (e.type === 'image' ? '' : KM.comp(e.type).name()); };
+/** etykieta w draw.io jest kodem HTML, więc tekst zabezpieczamy dwa razy */
+const dval = s => xesc(String(s).split('<br>').map(esc).join('<br>'));
 IO.toDrawio = () => {
   let id = 2; const cells = [];
-  for (const sc of KM.P.screens) { const fb = KM.frameBox(sc); cells.push(`<mxCell id="${id++}" value="${xesc(sc.name)}" style="rounded=${sc.device === 'phone' || sc.device === 'tablet' ? 1 : 0};arcSize=6;whiteSpace=wrap;html=1;fillColor=${sc.bg || '#ffffff'};strokeColor=#334155;verticalAlign=top;labelPosition=center;verticalLabelPosition=top;align=left;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="${sc.x}" y="${sc.y}" width="${sc.w}" height="${sc.h}" as="geometry"/></mxCell>`); void fb; }
-  for (const e of KM.P.els) { const st = (DS[e.type] || (() => `rounded=1;whiteSpace=wrap;html=1;fillColor=${e.p.fill || '#ffffff'};strokeColor=${e.p.stroke || '#94a3b8'};`))(e); cells.push(`<mxCell id="${id++}" value="${xesc(dlabel(e))}" style="${st}" vertex="1" parent="1"><mxGeometry x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" as="geometry"/></mxCell>`); }
+  for (const sc of KM.P.screens.map(geo)) { const fb = KM.frameBox(sc); cells.push(`<mxCell id="${id++}" value="${dval(sc.name)}" style="rounded=${sc.device === 'phone' || sc.device === 'tablet' ? 1 : 0};arcSize=6;whiteSpace=wrap;html=1;fillColor=${color(sc.bg, '#ffffff')};strokeColor=#334155;verticalAlign=top;labelPosition=center;verticalLabelPosition=top;align=left;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="${sc.x}" y="${sc.y}" width="${sc.w}" height="${sc.h}" as="geometry"/></mxCell>`); void fb; }
+  for (const e of KM.P.els.map(geo)) { const st = (DS[e.type] || (() => `rounded=1;whiteSpace=wrap;html=1;fillColor=${color(e.p.fill, '#ffffff')};strokeColor=${color(e.p.stroke, '#94a3b8')};`))(e); cells.push(`<mxCell id="${id++}" value="${dval(dlabel(e))}" style="${st}" vertex="1" parent="1"><mxGeometry x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" as="geometry"/></mxCell>`); }
   return `<mxfile host="KapiMockup" agent="KapiMockup – CappySoft.pl"><diagram id="km" name="${xesc(KM.P.title)}"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>\n`;
 };
 
@@ -179,7 +185,7 @@ IO.toExcalidraw = () => {
   const text = (x, y, w, h, s, size = 16, ex = {}) => base('text', x, y, w, h, Object.assign({ text: s, fontSize: size, fontFamily: 1, textAlign: 'left', verticalAlign: 'top', containerId: null, originalText: s, lineHeight: 1.25, autoResize: true }, ex));
   for (const sc of KM.P.screens) { out.push(base('rectangle', sc.x, sc.y, sc.w, sc.h, { roundness: sc.device === 'phone' ? { type: 3 } : null, strokeWidth: 2, backgroundColor: sc.bg && sc.bg !== '#ffffff' ? sc.bg : 'transparent' })); out.push(text(sc.x, sc.y - 30, sc.w, 25, sc.name, 20)); }
   for (const e of KM.P.els) {
-    const lbl = dlabel(e).replace(/<br>/g, '\n'); const p = e.p;
+    const lbl = String(dlabel(e)).replace(/<br>/g, '\n'); const p = e.p;
     if (['text', 'heading', 'para', 'link'].includes(e.type)) { const sz = e.type === 'heading' ? 28 : e.type === 'para' ? 14 : p.size || 16; out.push(text(e.x, e.y, e.w, e.h, lbl, sz, { strokeColor: e.type === 'link' ? '#1971c2' : '#1e1e1e' })); continue; }
     if (e.type === 'line' || e.type === 'arrow') { const xy = { h: [0, e.h / 2, e.w, e.h / 2], v: [e.w / 2, 0, e.w / 2, e.h], d1: [0, 0, e.w, e.h], d2: [0, e.h, e.w, 0] }[p.dir || 'h']; out.push(base(e.type, e.x + xy[0], e.y + xy[1], Math.abs(xy[2] - xy[0]), Math.abs(xy[3] - xy[1]), { points: [[0, 0], [xy[2] - xy[0], xy[3] - xy[1]]], lastCommittedPoint: null, startBinding: null, endBinding: null, startArrowhead: e.type === 'arrow' && p.both ? 'arrow' : null, endArrowhead: e.type === 'arrow' ? 'arrow' : null, strokeStyle: p.dashed ? 'dashed' : 'solid' })); continue; }
     const round = ['ellipse', 'avatar', 'radio', 'marker'].includes(e.type);

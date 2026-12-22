@@ -114,6 +114,7 @@ Czysty JavaScript bez bibliotek i bez kroku budowania.
 - `js/ui.js`: menu, paleta z miniaturami, ekrany, warstwy, właściwości, podgląd prototypu, okna
 - `js/app.js`: start, zapis i odczyt, autozapis
 - `tools/test.py`: testy w Chromium (Playwright): wszystkie elementy w 4 stylach, przykłady, mysz (paleta, przesuwanie, rozmiar, ramka, Alt), edycja, ekrany, prototyp (akcje, ukrywanie, podświetlenie, własny CSS), schowek, grupy, druk czarno-biały, wszystkie eksporty (także działanie wyeksportowanego prototypu i kodu), ponowne otwarcie, LibreOffice
+- `tools/safe-test.js`: spreparowany plik, autozapis, ustawienia i adres niczego nie uruchamiają w aplikacji ani w eksportach (podgląd, prototyp, kod HTML, SVG, draw.io), a zwykłe pliki otwierają się bez zmian (`node tools/safe-test.js`, bez bibliotek, potrzebny Chrome lub Edge)
 - `tools/bundle.js`: wersja w jednym pliku `dist/KapiMockup.html`
 
 ```

@@ -418,8 +418,8 @@ const KM = window.KM = window.KM || {};
 KM.lang = 'pl';
 /** tekst w bieżącym języku */
 const t = (pl, en) => (KM.lang === 'en' && en !== undefined ? en : pl);
-const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const xesc = s => esc(s).replace(/'/g, '&apos;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const xesc = s => esc(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -428,6 +428,44 @@ let _uid = Date.now() % 100000;
 const uid = (p = 'n') => p + (++_uid).toString(36) + Math.random().toString(36).slice(2, 5);
 const deep = o => JSON.parse(JSON.stringify(o));
 const fmtN = v => String(Math.round(v * 100) / 100);
+
+/* ---------- dane z zewnątrz (plik, import, pamięć przeglądarki, link) ----------
+   Dwa poziomy: na wejściu sprawdzamy typy, identyfikatory i kolory, a przy wstawianiu do HTML i SVG i tak zabezpieczamy każdy tekst (esc). */
+const BADKEY = /^(?:__proto__|prototype|constructor)$/;
+/** kopia zwykłych danych: bez kluczy zmieniających obiekt i bez zbyt głębokich zagnieżdżeń */
+const plain = (v, d = 0) => {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v; if (typeof v === 'number') return isFinite(v) ? v : null; if (typeof v !== 'object' || d > 40) return undefined;
+  if (Array.isArray(v)) return v.map(x => { const y = plain(x, d + 1); return y === undefined ? null : y; });
+  const o = {}; for (const k of Object.keys(v)) if (!BADKEY.test(k)) { const y = plain(v[k], d + 1); if (y !== undefined) o[k] = y; } return o;
+};
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v, def = '') => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : def);
+const oneOf = (v, list, def) => (list.includes(v) ? v : def);
+/** bezpieczny identyfikator: poprawny zostaje, z każdego innego powstaje zawsze ten sam skrót */
+const safeId = v => {
+  const s = text(v); if (!s) return ''; if (/^\w[\w.:-]{0,79}$/.test(s) && !BADKEY.test(s)) return s;
+  const h = seed => { let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
+  return 'x' + h(0) + h(7);
+};
+/** kolor, który można wstawić do stylu lub SVG; inaczej wartość domyślna */
+const color = (v, def = '') => (typeof v === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]{3,30}|(?:rgb|hsl)a?\([\d\s.,%/-]{1,60}\))$/i.test(v) ? v : def);
+/** powtórzony identyfikator dostaje dopisek, żeby nic nie zginęło */
+const uniqueIds = L => { const used = new Set(); for (const x of L) { let id = x.id, k = 2; while (used.has(id)) id = safeId(x.id.slice(0, 70) + '-' + k++); x.id = id; used.add(id); } return L; };
+/** liczba (także zapisana jako tekst); inaczej wartość domyślna */
+const num = (v, def = 0, a = -1e7, b = 1e7) => { if (typeof v === 'string' && v.trim()) v = +v; return typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : def; };
+/** ustawienia z pamięci przeglądarki: zostają tylko dozwolone wartości; R: lista, funkcja albo zagnieżdżony opis; nieopisane pola mogą być tylko tak/nie */
+const cleanPrefs = (p, R) => {
+  const go = (o, d) => { for (const k of Object.keys(o)) { const r = own(d, k) ? d[k] : v => typeof v === 'boolean'; if (Array.isArray(r) ? !r.includes(o[k]) : isObj(r) ? !isObj(o[k]) : !r(o[k])) delete o[k]; else if (isObj(r)) go(o[k], r); } return o; };
+  p = plain(p); return isObj(p) ? go(p, Object.assign({ lang: ['pl', 'en'] }, R)) : {};
+};
+const OUT_OPTS = { what: ['cur', 'all', 'canvas'], scale: [1, 2, 3, 4], quality: v => typeof v === 'number' && v >= 0.1 && v <= 1, paper: ['a4', 'a3', 'letter', 'fit'], orient: ['auto', 'portrait', 'landscape'] };
+/** położenie i rozmiar zawsze jako liczby */
+const geo = o => (['x', 'y', 'w', 'h'].every(k => typeof o[k] === 'number') ? o : Object.assign({}, o, { x: num(o.x), y: num(o.y), w: num(o.w, 100, 0), h: num(o.h, 100, 0) }));
+/** tekst jako napis w kodzie JS wewnątrz atrybutu HTML */
+const jsAttr = s => esc("'" + String(s == null ? '' : s).replace(/[\\']/g, '\\$&').replace(/[\n\r\u2028\u2029]+/g, ' ') + "'");
+/** wartość wstawiana do bloku <script> */
+const jsVal = v => JSON.stringify(v).replace(/</g, '\\u003c');
 
 /* ---------- pomiar i łamanie tekstu ---------- */
 const FONT = '"Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -553,14 +591,14 @@ function readFileAs(file, how = 'text') {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; if (how === 'text') r.readAsText(file); else if (how === 'url') r.readAsDataURL(file); else r.readAsArrayBuffer(file); });
 }
 
-Object.assign(KM, { t, esc, xesc, $, $$, clamp, round, uid, deep, fmtN, measure, wrap, FONT, MONO, dist, center, rectHit, rectsOverlap, bboxOf, polyLen, polyAt, segDist, crc32, makeZip, readZip, inflateRaw, deflateRaw, zlibDeflate, b64, unb64, u8, download, safeName, readFileAs });
+Object.assign(KM, { t, esc, xesc, plain, own, isObj, text, oneOf, safeId, color, uniqueIds, num, cleanPrefs, OUT_OPTS, geo, jsAttr, jsVal, $, $$, clamp, round, uid, deep, fmtN, measure, wrap, FONT, MONO, dist, center, rectHit, rectsOverlap, bboxOf, polyLen, polyAt, segDist, crc32, makeZip, readZip, inflateRaw, deflateRaw, zlibDeflate, b64, unb64, u8, download, safeName, readFileAs });
 
 </script>
 <script>
 /* KapiMockup · style rysowania (szkic odręczny, czysty szkielet, kolorowy, druk) i ikony */
 'use strict';
 (function () {
-const { esc, wrap, measure, FONT } = KM;
+const { esc, color, wrap, measure, FONT } = KM;
 const F = v => Math.round(v * 10) / 10;
 KM.F = F;
 const HAND = '"Comic Sans MS", "Segoe Print", "Chalkboard SE", "Comic Neue", "Patrick Hand", cursive';
@@ -588,6 +626,7 @@ KM.ICONS = {
   sun: 'M12 16a4 4 0 1 0 0-8a4 4 0 1 0 0 8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', moon: 'M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z',
   refresh: 'M20 5v5h-5M4 19v-5h5M18.5 10A7 7 0 0 0 6 7.5M5.5 14A7 7 0 0 0 18 16.5', link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1',
 };
+Object.setPrototypeOf(KM.ICONS, null);
 KM.iconNames = () => Object.keys(KM.ICONS);
 const FILLED = new Set(['play']);
 
@@ -603,7 +642,7 @@ KM.STYLES = { sketch: () => KM.t('Szkic odręczny', 'Hand-drawn sketch'), clean:
 /** S – zestaw narzędzi do rysowania w danym stylu; seed – id elementu (stałe „drżenie” kreski) */
 KM.style = (kind, accent, seed = 'x') => {
   const mono = kind === 'mono'; const sk = kind === 'sketch'; const col = kind === 'color';
-  const acc = mono ? '#000000' : sk ? '#1f2937' : (accent || '#4f46e5');
+  const acc = mono ? '#000000' : sk ? '#1f2937' : color(accent, '#4f46e5');
   const S = {
     kind, sk, mono, col, font: sk ? HAND : FONT,
     ink: mono ? '#000000' : sk ? '#1f2937' : col ? '#1e293b' : '#334155',
@@ -619,7 +658,7 @@ KM.style = (kind, accent, seed = 'x') => {
   /** kolor użytkownika: w druku zawsze biel/czerń */
   S.uc = (c, dflt) => (mono ? (dflt || '#ffffff') : (c || dflt));
   const R = rng(seed); const j = (a = 1) => (sk ? (R() - 0.5) * 2 * a : 0);
-  const at = o => `${o.fill !== undefined ? ` fill="${o.fill}"` : ' fill="none"'}${o.stroke ? ` stroke="${o.stroke}" stroke-width="${o.sw || S.sw}"` : ''}${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.op != null ? ` opacity="${o.op}"` : ''} stroke-linecap="round" stroke-linejoin="round"`;
+  const at = o => `${o.fill !== undefined ? ` fill="${esc(o.fill)}"` : ' fill="none"'}${o.stroke ? ` stroke="${esc(o.stroke)}" stroke-width="${+o.sw || S.sw}"` : ''}${o.dash ? ` stroke-dasharray="${esc(o.dash)}"` : ''}${o.op != null ? ` opacity="${+o.op}"` : ''} stroke-linecap="round" stroke-linejoin="round"`;
   const seg = (x1, y1, x2, y2, a = 1.2) => { const mx = (x1 + x2) / 2 + j(a), my = (y1 + y2) / 2 + j(a); return `Q${F(mx)} ${F(my)} ${F(x2 + j(0.6))} ${F(y2 + j(0.6))}`; };
   S.rect = (x, y, w, h, o = {}) => {
     const r = Math.min(o.r == null ? S.r : o.r, w / 2, h / 2); const stroke = o.stroke === undefined ? S.ln : o.stroke;
@@ -655,12 +694,12 @@ KM.style = (kind, accent, seed = 'x') => {
     const anchor = o.anchor || 'start'; const ax = anchor === 'middle' ? x + (o.w || 0) / 2 : anchor === 'end' ? x + (o.w || 0) : x;
     const base = ty + lh / 2 + size * 0.35;
     const deco = [o.underline ? 'underline' : '', o.strike ? 'line-through' : ''].filter(Boolean).join(' ');
-    return `<text x="${F(ax)}" y="${F(base)}" font-size="${F(size)}" fill="${o.color || S.ink}" text-anchor="${anchor}" font-family="${esc(font)}"${o.bold ? ' font-weight="700"' : ''}${o.italic ? ' font-style="italic"' : ''}${deco ? ` text-decoration="${deco}"` : ''}${o.op != null ? ` opacity="${o.op}"` : ''}>${lines.map((l, i) => `<tspan x="${F(ax)}" dy="${i ? F(lh) : 0}">${esc(l) || ' '}</tspan>`).join('')}</text>`;
+    return `<text x="${F(ax)}" y="${F(base)}" font-size="${F(size)}" fill="${esc(o.color || S.ink)}" text-anchor="${esc(anchor)}" font-family="${esc(font)}"${o.bold ? ' font-weight="700"' : ''}${o.italic ? ' font-style="italic"' : ''}${deco ? ` text-decoration="${deco}"` : ''}${o.op != null ? ` opacity="${+o.op}"` : ''}>${lines.map((l, i) => `<tspan x="${F(ax)}" dy="${i ? F(lh) : 0}">${esc(l) || ' '}</tspan>`).join('')}</text>`;
   };
   S.tw = (str, size = 14, bold = false) => measure(str, size, bold, false, S.font);
   S.icon = (name, x, y, size = 20, color) => {
     const d = KM.ICONS[name]; if (!d) return name ? S.text(x, y, name, { size: size * 0.8, w: size, anchor: 'middle', h: size, valign: 'middle', color }) : '';
-    const k = size / 24; const c = color || S.ink; const fl = FILLED.has(name);
+    const k = size / 24; const c = esc(color || S.ink); const fl = FILLED.has(name);
     return `<path transform="translate(${F(x)},${F(y)}) scale(${F(k * 1000) / 1000})" d="${d}" fill="${fl ? c : 'none'}" stroke="${c}" stroke-width="${F((sk ? 2.1 : 1.9) * Math.max(1, 1 / Math.max(k, 0.6)) * (name === 'more' ? 1.6 : 1))}" stroke-linecap="round" stroke-linejoin="round"/>`;
   };
   /** krzyżyk zastępczy obrazu */
@@ -719,7 +758,7 @@ C.arrow = { cat: 'basic', name: () => t('Strzałka', 'Arrow'), pi: '➝', w: 160
     return S.line(a, b, c, d, { stroke: col, sw: 1.8, dash: e.p.dashed ? '6 5' : '' }) + head(a, b, c, d) + (e.p.both ? head(c, d, a, b) : ''); } };
 C.image = { cat: 'basic', name: () => t('Obraz', 'Image'), pi: '🖼️', w: 200, h: 140, d: () => ({ text: '', r: 0 }), edit: 'text',
   props: [P('text', 'text', 'Podpis', 'Caption'), P('src', 'image', 'Plik obrazu', 'Image file'), P('r', 'num', 'Zaokrąglenie', 'Radius', [0, 200]), P('fit', 'seg', 'Dopasowanie', 'Fit', O(['slice', 'wypełnij', 'cover'], ['meet', 'zmieść', 'contain']))],
-  draw: (e, S, id) => { if (e.p.src) { const cid = 'ic' + id; return `<defs><clipPath id="${cid}"><rect width="${e.w}" height="${e.h}" rx="${e.p.r || 0}"/></clipPath></defs><image href="${KM.esc(e.p.src)}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid ${e.p.fit || 'slice'}" clip-path="url(#${cid})"${S.mono ? ' style="filter:grayscale(1)"' : ''}/>` + S.rect(0, 0, e.w, e.h, { r: e.p.r || 0, stroke: S.ln, sw: 1 }); }
+  draw: (e, S, id) => { if (e.p.src) { const cid = KM.esc('ic' + id), r = +e.p.r || 0; return `<defs><clipPath id="${cid}"><rect width="${e.w}" height="${e.h}" rx="${r}"/></clipPath></defs><image href="${KM.esc(e.p.src)}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid ${e.p.fit === 'meet' ? 'meet' : 'slice'}" clip-path="url(#${cid})"${S.mono ? ' style="filter:grayscale(1)"' : ''}/>` + S.rect(0, 0, e.w, e.h, { r: e.p.r || 0, stroke: S.ln, sw: 1 }); }
     const s = Math.min(48, Math.min(e.w, e.h) * 0.28); return S.xbox(0, 0, e.w, e.h, { r: e.p.r || 0 }) + (Math.min(e.w, e.h) > 40 ? `<rect x="${F(e.w / 2 - s * 0.7)}" y="${F(e.h / 2 - s * 0.7)}" width="${F(s * 1.4)}" height="${F(s * 1.4)}" fill="${S.soft}"/>` + S.icon('image', e.w / 2 - s / 2, e.h / 2 - s / 2, s, S.muted) : '') + (e.p.text ? S.text(4, e.h - 22, e.p.text, { size: 12, w: e.w - 8, anchor: 'middle', color: S.muted }) : ''); } };
 C.icon = { cat: 'basic', name: () => t('Ikona', 'Icon'), pi: '★', w: 32, h: 32, d: () => ({ icon: 'star' }),
   props: [ICONP, COLOR], draw: (e, S) => S.icon(e.p.icon, (e.w - Math.min(e.w, e.h)) / 2, (e.h - Math.min(e.w, e.h)) / 2, Math.min(e.w, e.h), S.uc(e.p.color, S.ink)) };
@@ -940,6 +979,7 @@ C.callout = { cat: 'notes', name: () => t('Komentarz ze strzałką', 'Callout'),
 
 /* ---------- metadane ---------- */
 for (const [k, c] of Object.entries(C)) c.type = k;
+Object.setPrototypeOf(C, null);
 KM.comp = type => C[type] || C.rect;
 })();
 
@@ -948,7 +988,7 @@ KM.comp = type => C[type] || C.rect;
 /* KapiMockup · model: projekt, ekrany (urządzenia), elementy, historia zmian */
 'use strict';
 (function () {
-const { t, uid, deep } = KM;
+const { t, uid, deep, plain, own, isObj, text, oneOf, safeId, color, uniqueIds, num, geo } = KM;
 KM.FORMAT = 'KapiMockup'; KM.VERSION = 1; KM.EXT = '.KapiMockup';
 
 KM.DEV = {
@@ -959,9 +999,10 @@ KM.DEV = {
   watch: { w: 198, h: 242, icon: '⌚', name: () => t('Zegarek', 'Watch') },
   free: { w: 800, h: 600, icon: '⬜', name: () => t('Dowolny', 'Custom') },
 };
+Object.setPrototypeOf(KM.DEV, null);
 /** marginesy ramki urządzenia wokół treści: [góra, prawo, dół, lewo] */
 KM.framePad = sc => ({ phone: [14, 14, 14, 14], tablet: [22, 22, 22, 22], browser: [44, 1, 1, 1], desktop: [34, 1, 1, 1], watch: [18, 18, 18, 18], free: [0, 0, 0, 0] }[sc.device] || [0, 0, 0, 0]);
-KM.frameBox = sc => { const p = KM.framePad(sc); return { x: sc.x - p[3], y: sc.y - p[0], w: sc.w + p[1] + p[3], h: sc.h + p[0] + p[2] }; };
+KM.frameBox = sc => { sc = geo(sc); const p = KM.framePad(sc); return { x: sc.x - p[3], y: sc.y - p[0], w: sc.w + p[1] + p[3], h: sc.h + p[0] + p[2] }; };
 
 KM.newScreen = (name, device = 'phone', x = 0, y = 0) => { const d = KM.DEV[device] || KM.DEV.phone; return { id: uid('s'), name: name || d.name(), device, x, y, w: d.w, h: d.h, bg: '#ffffff', notes: '', url: device === 'browser' ? 'https://www.example.com' : '' }; };
 KM.newEl = (type, x, y, w, h, p) => { const c = KM.comp(type); return { id: uid('e'), type, x: Math.round(x), y: Math.round(y), w: Math.round(w || c.w), h: Math.round(h || c.h), p: Object.assign(c.d ? c.d() : {}, p || {}) }; };
@@ -976,14 +1017,41 @@ KM.elsOf = sc => KM.P.els.filter(e => KM.inside(e, sc));
 KM.nextScreenPos = (device) => { const d = KM.DEV[device] || KM.DEV.phone; if (!KM.P.screens.length) return { x: 0, y: 0 }; const last = KM.P.screens.reduce((a, s) => (s.x + s.w > a.x + a.w ? s : a)); const fb = KM.frameBox(last); const pad = KM.framePad({ device }); return { x: fb.x + fb.w + 90 + pad[3], y: last.y + (d.h < last.h ? 0 : 0) }; };
 KM.groupOf = e => (e.group ? KM.P.els.filter(x => x.group === e.group) : [e]);
 
-/* ---------- normalizacja ---------- */
+/* ---------- normalizacja (dane z pliku, pamięci przeglądarki i cofania) ---------- */
+const flags = (x, ...keys) => { for (const k of keys) if (k in x) x[k] = !!x[k]; };
+/** adres obrazu: wbudowany plik, strona WWW albo ścieżka */
+const imgSrc = s => { s = text(s); return /^(?:data:image\/|https?:|blob:|file:)/i.test(s) || !/^[^/?#]*:/.test(s.replace(/[\0- ]/g, '')) ? s : ''; };
+/** właściwości elementu według opisu pól w bibliotece; niepoprawna wartość wraca do domyślnej */
+const PROP = {
+  text: v => text(v), area: v => text(v), items: v => text(v), icon: v => text(v), chk: v => !!v, image: imgSrc,
+  num: v => num(v, undefined), range: v => num(v, undefined), color: v => (v === '' ? '' : color(v, undefined)),
+  seg: (v, f) => (f.opt.find(o => String(o[0]) === String(v)) || [])[0],
+};
+const cleanP = (type, p) => {
+  const c = KM.comp(type), d = c.d ? c.d() : {}, src = isObj(p) ? p : {}, r = Object.assign({}, d, src);
+  for (const f of c.props || []) if (own(src, f.k)) { const v = src[f.k] === null ? null : PROP[f.type](src[f.k], f); if (v === undefined) { if (own(d, f.k)) r[f.k] = d[f.k]; else delete r[f.k]; } else r[f.k] = v; }
+  return r;
+};
+const cleanScreen = v => {
+  if (!isObj(v) || !isFinite(v.x)) return null; const x = Object.assign(KM.newScreen(text(v.name), oneOf(v.device || 'free', Object.keys(KM.DEV), 'free')), v); x.device = oneOf(x.device, Object.keys(KM.DEV), 'free'); const D = KM.DEV[x.device];
+  x.id = safeId(x.id) || uid('s'); x.name = text(x.name); x.x = num(x.x); x.y = num(x.y); x.w = num(x.w, D.w, 0); x.h = num(x.h, D.h, 0); x.bg = color(x.bg, '#ffffff'); x.notes = text(x.notes); x.url = text(x.url); return x;
+};
+const cleanEl = v => {
+  if (!isObj(v) || typeof v.type !== 'string' || !own(KM.C, v.type) || !isFinite(v.x)) return null; const c = KM.comp(v.type), x = Object.assign({}, v, { id: safeId(v.id) || uid('e'), x: num(v.x), y: num(v.y), w: num(v.w, c.w, 0), h: num(v.h, c.h, 0), p: cleanP(v.type, v.p) });
+  flags(x, 'startHidden', 'hidden', 'locked'); if ('fx' in x && !own(KM.FX, x.fx)) delete x.fx; for (const k of ['css', 'hover']) if (k in x) x[k] = text(x[k]);
+  if ('group' in x && !(x.group = safeId(x.group))) delete x.group; if ('link' in x && x.link !== '@back' && !(x.link = safeId(x.link))) delete x.link;
+  if ('act' in x) { const a = x.act; if (isObj(a) && ['url', 'msg', 'toggle'].includes(a.k)) x.act = Object.assign(a, { v: a.k === 'toggle' ? safeId(a.v) : text(a.v) }); else delete x.act; }
+  return x;
+};
 KM.normalize = P => {
   if (!P || P.format !== KM.FORMAT || !Array.isArray(P.screens) || !Array.isArray(P.els)) throw new Error(t('To nie jest plik KapiMockup.', 'This is not a KapiMockup file.'));
-  const d = KM.newProject(); P = Object.assign(d, P);
-  P.screens = P.screens.filter(s => s && isFinite(s.x)).map(s => Object.assign(KM.newScreen(s.name, s.device || 'free'), s, { id: String(s.id || uid('s')) }));
-  P.els = P.els.filter(e => e && KM.C[e.type] && isFinite(e.x)).map(e => Object.assign({ p: {} }, e, { id: String(e.id || uid('e')), p: Object.assign(KM.comp(e.type).d ? KM.comp(e.type).d() : {}, e.p || {}) }));
+  const d = KM.newProject(), src = plain(P); P = Object.assign({}, d, src, { format: KM.FORMAT, version: num(src.version, KM.VERSION) });
+  P.title = text(P.title, d.title); P.style = oneOf(P.style, Object.keys(KM.STYLES), 'clean'); P.accent = color(P.accent, d.accent); P.grid = num(P.grid, 8, 2, 64); flags(P, 'snap', 'showLinks', 'showHidden'); P.start = safeId(P.start);
+  P.view = isObj(P.view) && ['x', 'y', 'z'].every(k => typeof P.view[k] === 'number') && P.view.z > 0 ? P.view : null;
+  P.screens = uniqueIds(P.screens.map(cleanScreen).filter(Boolean));
+  P.els = uniqueIds(P.els.map(cleanEl).filter(Boolean));
   const ids = new Set(P.screens.map(s => s.id)); for (const e of P.els) if (e.link && e.link !== '@back' && !ids.has(e.link)) delete e.link;
-  const eids = new Set(P.els.map(e => e.id)); for (const e of P.els) if (e.act && (!['url', 'msg', 'toggle'].includes(e.act.k) || e.act.k === 'toggle' && e.act.v && !eids.has(e.act.v))) delete e.act;
+  const eids = new Set(P.els.map(e => e.id)); for (const e of P.els) if (e.act && e.act.k === 'toggle' && e.act.v && !eids.has(e.act.v)) delete e.act;
   if (!ids.has(P.start)) P.start = P.screens[0] ? P.screens[0].id : '';
   return P;
 };
@@ -993,7 +1061,7 @@ KM.hist = { undo: [], redo: [] };
 const snap = () => JSON.stringify(Object.assign({}, KM.P, { view: null }));
 KM.pushHist = () => { KM.hist.undo.push(snap()); if (KM.hist.undo.length > 120) KM.hist.undo.shift(); KM.hist.redo = []; };
 KM.clearHist = () => { KM.hist.undo = []; KM.hist.redo = []; };
-const restore = s => { const v = KM.P.view; KM.P = JSON.parse(s); KM.P.view = v; };
+const restore = s => { const v = KM.P.view; KM.P = KM.normalize(JSON.parse(s)); KM.P.view = v; };
 KM.undo = () => { if (!KM.hist.undo.length) return false; KM.hist.redo.push(snap()); restore(KM.hist.undo.pop()); return true; };
 KM.redo = () => { if (!KM.hist.redo.length) return false; KM.hist.undo.push(snap()); restore(KM.hist.redo.pop()); return true; };
 let lastKey = '', lastAt = 0;
@@ -1007,14 +1075,14 @@ KM.deep = deep;
 /* KapiMockup · rysowanie: ramki urządzeń, ekrany, elementy, połączenia prototypu, eksport SVG */
 'use strict';
 (function () {
-const { t, esc, F } = KM;
+const { t, esc, F, geo, color } = KM;
 
 /* ---------- interakcje prototypu: akcje i efekty po najechaniu ---------- */
 KM.isClick = e => !!(e && (e.link || e.act));
 KM.FX = { glow: () => t('blask', 'glow'), lift: () => t('uniesienie', 'lift'), zoom: () => t('powiększenie', 'zoom'), bright: () => t('jaśniej', 'brighter'), border: () => t('ramka', 'outline'), none: () => t('brak', 'none') };
 /** CSS dla elementu klikalnego: { base, hover, active } */
 KM.fxCSS = e => {
-  const a = KM.P.accent || '#4f46e5'; const fx = e.fx || 'glow'; let base = 'transition:transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease, outline-color .15s;border-radius:8px;', hover = '', active = fx === 'none' ? '' : 'transform:scale(.97);';
+  const a = color(KM.P.accent, '#4f46e5'); const fx = e.fx || 'glow'; let base = 'transition:transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease, outline-color .15s;border-radius:8px;', hover = '', active = fx === 'none' ? '' : 'transform:scale(.97);';
   if (fx === 'glow') hover = `box-shadow:0 0 0 3px ${a}66, 0 6px 16px ${a}40;background:${a}14;`;
   if (fx === 'lift') hover = 'transform:translateY(-3px);box-shadow:0 12px 22px rgba(15,23,42,.28);';
   if (fx === 'zoom') hover = 'transform:scale(1.06);';
@@ -1032,9 +1100,9 @@ KM.actLabel = e => {
 /** elementy do warstwy interaktywnej podglądu: klikalne i ukryte na starcie (pokazywane akcją) */
 KM.liveEls = (sc, shown) => KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).filter(e => !e.startHidden || (shown && shown.has(e.id)));
 KM.drawEl = (e, o = {}) => {
-  const c = KM.comp(e.type); const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, e.id);
+  e = geo(e); const c = KM.comp(e.type); const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, e.id);
   let inner = ''; try { inner = c.draw(e, S, e.id); } catch (err) { console.error(err); inner = S.xbox(0, 0, e.w, e.h); }
-  const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${e.id}"`;
+  const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${esc(e.id)}"`;
   const badge = !o.plain && clk && KM.P.showLinks ? `<g class="km-badge" transform="translate(${F(e.w - 4)},-6)"><circle r="8" fill="#6366f1" stroke="#fff" stroke-width="1.5"/><path d="M-2.5 -4.5L-0.5 0.5H2.5L0 4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><title>${KM.esc(KM.actLabel(e))}</title></g>` : '';
   const op = !o.plain && (e.hidden ? 0.25 : 1);
   return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${op && op < 1 ? ` opacity="${op}"` : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}${badge}</g>`;
@@ -1064,17 +1132,18 @@ function frame(sc, S, o) {
 
 /* ---------- ekran ---------- */
 KM.drawScreen = (sc, els, o = {}) => {
+  sc = geo(sc);
   const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); const fr = frame(sc, S, o);
-  const cid = 'cl' + sc.id + (o.idp || '');
-  const bg = o.mono ? '#ffffff' : sc.bg || '#ffffff';
+  const cid = esc('cl' + sc.id + (o.idp || ''));
+  const bg = o.mono ? '#ffffff' : esc(sc.bg || '#ffffff');
   let s = fr.back + `<defs><clipPath id="${cid}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}"/></clipPath></defs>`;
-  s += `<rect class="km-scr-bg" data-scr="${sc.id}" x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}" fill="${bg}"/>`;
+  s += `<rect class="km-scr-bg" data-scr="${esc(sc.id)}" x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}" fill="${bg}"/>`;
   // elementy „ukryte na starcie”: w edytorze na wierzchu z oznaczeniem, w eksportach statycznych pominięte (ekran w stanie początkowym)
   const vis = els.filter(e => !e.startHidden), hid = els.filter(e => e.startHidden);
   const showHid = !o.plain ? KM.P.showHidden !== false : !!o.showHidden;
   s += `<g clip-path="url(#${cid})">${vis.map(e => KM.drawEl(e, o)).join('')}${showHid ? hid.map(e => KM.drawEl(e, o)).join('') : ''}</g>` + fr.front;
   if (!o.plain && showHid) s += hid.map(e => `<g class="km-hidtag" pointer-events="none"><rect x="${F(e.x - 3)}" y="${F(e.y - 3)}" width="${F(e.w + 6)}" height="${F(e.h + 6)}" rx="6" fill="none" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="6 4"/><g transform="translate(${F(e.x - 3)},${F(e.y - 22)})"><rect width="118" height="18" rx="9" fill="#6366f1"/><text x="9" y="13" font-size="11" font-weight="700" fill="#fff" font-family="${esc(KM.FONT)}">🙈 ${esc(t('ukryty na starcie', 'hidden at start'))}</text></g></g>`).join('');
-  if (!o.plain) { const fb = KM.frameBox(sc); s += `<g class="km-scr-lbl${o.selScr === sc.id ? ' sel' : ''}" data-scr="${sc.id}"><rect x="${F(fb.x)}" y="${F(fb.y - 30)}" width="${Math.max(80, fb.w)}" height="26" fill="transparent"/><text x="${F(fb.x + 2)}" y="${F(fb.y - 11)}" font-size="14" font-weight="600" font-family="${esc(KM.FONT)}">${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}<tspan font-weight="400" opacity="0.6">  ${sc.w}×${sc.h}</tspan></text></g>`; }
+  if (!o.plain) { const fb = KM.frameBox(sc); s += `<g class="km-scr-lbl${o.selScr === sc.id ? ' sel' : ''}" data-scr="${esc(sc.id)}"><rect x="${F(fb.x)}" y="${F(fb.y - 30)}" width="${Math.max(80, fb.w)}" height="26" fill="transparent"/><text x="${F(fb.x + 2)}" y="${F(fb.y - 11)}" font-size="14" font-weight="600" font-family="${esc(KM.FONT)}">${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}<tspan font-weight="400" opacity="0.6">  ${sc.w}×${sc.h}</tspan></text></g>`; }
   return s;
 };
 
@@ -1106,9 +1175,9 @@ KM.worldBounds = () => { const P = KM.P; const bs = P.screens.map(KM.frameBox).m
 /* ---------- samodzielny SVG ---------- */
 /** sc – ekran (albo null = cały obszar); o: { frame, mono, bg, pad, title, scale } */
 KM.screenSVG = (sc, o = {}) => {
-  const pad = o.pad == null ? 24 : o.pad; const titleH = o.title ? 40 : 0; let b, body;
+  const pad = o.pad == null ? 24 : o.pad; const titleH = o.title ? 40 : 0; let b, body; if (sc) sc = geo(sc);
   if (sc) { b = o.frame === false ? { x: sc.x, y: sc.y, w: sc.w, h: sc.h } : KM.frameBox(sc); const els = KM.elsOf(sc).filter(e => !(o.hide && o.hide.has(e.id)));
-    if (o.frame === false) { const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); body = `<rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" fill="${o.mono ? '#fff' : sc.bg || '#fff'}"/><defs><clipPath id="clx${sc.id}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}"/></clipPath></defs><g clip-path="url(#clx${sc.id})">${els.map(e => KM.drawEl(e, { plain: true, mono: o.mono })).join('')}</g>`; void S; }
+    if (o.frame === false) { const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); body = `<rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" fill="${o.mono ? '#fff' : esc(sc.bg || '#fff')}"/><defs><clipPath id="clx${esc(sc.id)}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}"/></clipPath></defs><g clip-path="url(#clx${esc(sc.id)})">${els.map(e => KM.drawEl(e, { plain: true, mono: o.mono })).join('')}</g>`; void S; }
     else body = KM.drawScreen(sc, els, { plain: true, mono: o.mono, idp: 'x' });
   } else { b = KM.worldBounds(); body = KM.drawWorld({ plain: true, mono: o.mono }); }
   const W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2 + titleH); const sc2 = o.scale || 1; const bg = o.bg === undefined ? '#ffffff' : o.bg;
@@ -1326,7 +1395,7 @@ const THEME = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme x
 /** slides: [{ title, color, image: {png, w, h}, bullets: [{ text, lvl }] }] */
 O.pptx = (title, slides) => {
   const SW = 12192000, SH = 6858000; const files = []; const lang = KM.lang === 'en' ? 'en-US' : 'pl-PL';
-  const hexc = c => String(c || '#312e81').replace('#', '').toUpperCase();
+  const hexc = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#312e81').slice(1).toUpperCase();
   slides.forEach((s, i) => {
     const n = i + 1; let tree = GRP;
     tree += `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="260000"/><a:ext cx="${SW - 914400}" cy="760000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="${lang}" sz="3200" b="1"><a:solidFill><a:srgbClr val="${hexc(s.color)}"/></a:solidFill></a:rPr><a:t>${xesc(s.title)}</a:t></a:r></a:p></p:txBody></p:sp>`;
@@ -1415,8 +1484,8 @@ function drawOver() {
   for (const e of els) s += `<rect class="ov-sel" x="${F(e.x)}" y="${F(e.y)}" width="${F(e.w)}" height="${F(e.h)}" stroke-width="${sw}"/>`;
   const handles = b => ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(h => { const x = b.x + (h.includes('w') ? 0 : h.includes('e') ? b.w : b.w / 2), y = b.y + (h.includes('n') ? 0 : h.includes('s') ? b.h : b.h / 2); return `<rect class="ov-h" data-h="${h}" x="${F(x - hs / 2)}" y="${F(y - hs / 2)}" width="${F(hs)}" height="${F(hs)}" stroke-width="${sw}" style="cursor:${h}-resize"/>`; }).join('');
   if (els.length > 1) { const b = bbox(els); s += `<rect class="ov-multi" x="${F(b.x - 4 / z)}" y="${F(b.y - 4 / z)}" width="${F(b.w + 8 / z)}" height="${F(b.h + 8 / z)}" stroke-width="${sw}" stroke-dasharray="${6 / z} ${4 / z}"/>`; }
-  if (els.length === 1 && !els[0].locked && !ED.editing) { s += handles(els[0]); const sz = `${els[0].w} × ${els[0].h}`; s += `<g class="ov-size" transform="translate(${F(els[0].x + els[0].w / 2)},${F(els[0].y + els[0].h + 18 / z)}) scale(${1 / z})"><rect x="-34" y="-10" width="68" height="18" rx="9"/><text y="3.5" text-anchor="middle">${sz}</text></g>`; }
-  if (ED.selScr) { const sc = KM.scr(ED.selScr); if (sc) { s += `<rect class="ov-scr" x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" stroke-width="${2 / z}"/>` + handles(sc).replace(/data-h="(nw|ne|sw|n|w)"[^>]*>/g, m => m.replace('class="ov-h"', 'class="ov-h dim"')); } }
+  if (els.length === 1 && !els[0].locked && !ED.editing) { s += handles(els[0]); const sz = `${F(els[0].w)} × ${F(els[0].h)}`; s += `<g class="ov-size" transform="translate(${F(els[0].x + els[0].w / 2)},${F(els[0].y + els[0].h + 18 / z)}) scale(${1 / z})"><rect x="-34" y="-10" width="68" height="18" rx="9"/><text y="3.5" text-anchor="middle">${sz}</text></g>`; }
+  if (ED.selScr) { const sc = KM.scr(ED.selScr); if (sc) { s += `<rect class="ov-scr" x="${F(sc.x)}" y="${F(sc.y)}" width="${F(sc.w)}" height="${F(sc.h)}" stroke-width="${2 / z}"/>` + handles(sc).replace(/data-h="(nw|ne|sw|n|w)"[^>]*>/g, m => m.replace('class="ov-h"', 'class="ov-h dim"')); } }
   for (const g of guides) s += g.v ? `<path class="ov-g" d="M${F(g.v)} ${F(g.a)}V${F(g.b)}" stroke-width="${1 / z}"/>` : `<path class="ov-g" d="M${F(g.a)} ${F(g.h)}H${F(g.b)}" stroke-width="${1 / z}"/>`;
   if (rubber) s += `<rect class="ov-rub" x="${F(Math.min(rubber.x0, rubber.x1))}" y="${F(Math.min(rubber.y0, rubber.y1))}" width="${F(Math.abs(rubber.x1 - rubber.x0))}" height="${F(Math.abs(rubber.y1 - rubber.y0))}" stroke-width="${1 / z}"/>`;
   o.innerHTML = s;
@@ -1600,7 +1669,7 @@ ED.init = () => {
 /* KapiMockup · eksport i import: obrazy, PDF, Word, PowerPoint, prototyp HTML, kod HTML+CSS, draw.io, Excalidraw, Markdown, druk */
 'use strict';
 (function () {
-const { t, esc, xesc, download, safeName, readFileAs } = KM;
+const { t, esc, xesc, color, num, geo, jsAttr, jsVal, download, safeName, readFileAs } = KM;
 const IO = KM.io = {};
 const O = () => KM.office;
 const scrList = o => (o.what === 'all' ? KM.P.screens : o.what === 'canvas' ? [null] : [KM.ed.targetScreen()].filter(Boolean));
@@ -1612,12 +1681,14 @@ IO.elLabel = elLabel; IO.linkName = linkName;
 const interactions = sc => KM.elsOf(sc).filter(KM.isClick).map(e => `${elLabel(e)} → ${linkName(e)}`);
 
 /* ============ Markdown (specyfikacja) ============ */
+/** znaki, które w Markdown stałyby się znacznikiem HTML albo odnośnikiem */
+const md = s => String(s == null ? '' : s).replace(/&(?=lt;)/g, '&amp;').replace(/</g, '&lt;').replace(/\]\(/g, ']\\(');
 IO.toMarkdown = () => {
-  const L = [`# ${KM.P.title}`, '', `${t('Ekranów', 'Screens')}: ${KM.P.screens.length} · ${t('styl', 'style')}: ${KM.STYLES[KM.P.style] ? KM.STYLES[KM.P.style]() : KM.P.style}`, ''];
+  const L = [`# ${md(KM.P.title)}`, '', `${t('Ekranów', 'Screens')}: ${KM.P.screens.length} · ${t('styl', 'style')}: ${KM.STYLES[KM.P.style] ? KM.STYLES[KM.P.style]() : md(KM.P.style)}`, ''];
   for (const sc of KM.P.screens) {
-    L.push(`## ${KM.P.start === sc.id ? '▶ ' : ''}${sc.name}`, '', `*${KM.DEV[sc.device] ? KM.DEV[sc.device].name() : sc.device}, ${sc.w}×${sc.h}*`, ''); if (sc.notes) L.push(sc.notes, '');
-    const it = interactions(sc); if (it.length) { L.push(`**${t('Przejścia', 'Interactions')}:**`, ''); it.forEach(x => L.push(`- ${x}`)); L.push(''); }
-    L.push(`**${t('Elementy', 'Elements')}:**`, ''); KM.elsOf(sc).slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(e => L.push(`- ${elLabel(e)}`)); L.push('');
+    L.push(`## ${KM.P.start === sc.id ? '▶ ' : ''}${md(sc.name)}`, '', `*${KM.DEV[sc.device] ? KM.DEV[sc.device].name() : md(sc.device)}, ${md(sc.w)}×${md(sc.h)}*`, ''); if (sc.notes) L.push(md(sc.notes), '');
+    const it = interactions(sc); if (it.length) { L.push(`**${t('Przejścia', 'Interactions')}:**`, ''); it.forEach(x => L.push(`- ${md(x)}`)); L.push(''); }
+    L.push(`**${t('Elementy', 'Elements')}:**`, ''); KM.elsOf(sc).slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(e => L.push(`- ${md(elLabel(e))}`)); L.push('');
   }
   return L.join('\n');
 };
@@ -1628,10 +1699,10 @@ IO.toPrototype = () => {
   const parts = P.screens.map(sc => {
     const fb = KM.frameBox(sc); const pad = 24; const W = fb.w + pad * 2, H = fb.h + pad * 2; const L = KM.ui.liveLayer(sc, fb, pad, W, H, null); css += L.css;
     // elementy ukryte na starcie – osobne warstwy (pokazywane akcją)
-    const hidden = KM.elsOf(sc).filter(e => e.startHidden && !KM.isClick(e)).map(e => `<div class="live hid" id="h_${e.id}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></div>`).join('');
-    const hidClick = KM.elsOf(sc).filter(e => e.startHidden && KM.isClick(e)).map(e => e.id);
+    const hidden = KM.elsOf(sc).filter(e => e.startHidden && !KM.isClick(e)).map(geo).map(e => `<div class="live hid" id="h_${esc(e.id)}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></div>`).join('');
+    const hidClick = KM.elsOf(sc).filter(e => e.startHidden && KM.isClick(e)).map(e => esc(e.id));
     const svg = KM.screenSVG(sc, { frame: true, pad, hide: L.ids });
-    let html = L.html; for (const id of hidClick) html = html.replace(`id="h_${id}"`, `id="h_${id}" data-hid="1"`);
+    let html = L.html; for (const id of hidClick) html = html.replace(`id="h_${id}"`, m => m + ' data-hid="1"');
     return `<section class="scr" id="${esc(sc.id)}" data-name="${esc(sc.name)}"><div class="wrap" style="aspect-ratio:${W}/${H}">${svg.replace('<svg ', '<svg class="pic" ')}${html}${hidden}<div class="msg"></div></div></section>`;
   }).join('');
   // elementy klikalne ukryte na starcie też trzeba schować
@@ -1649,33 +1720,35 @@ ${css}
 function act(a){var k=a.dataset.act,v=a.dataset.v||'';if(k==='url'){if(/^https?:\\/\\//i.test(v))window.open(v,'_blank','noopener');}else if(k==='msg'){var m=document.querySelector('.scr.on .msg');m.textContent=v;m.classList.add('on');clearTimeout(mt);mt=setTimeout(function(){m.classList.remove('on')},2200);}else if(k==='toggle'){var x=document.getElementById('h_'+v);if(x)x.classList.toggle('shown');}}
 document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();if(a.dataset.act)return act(a);var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else if(g)show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
 document.getElementById('bk').onclick=function(){if(hist.length)show(hist.pop(),false)};document.getElementById('sel').onchange=function(e){show(e.target.value,true)};
-document.addEventListener('keydown',function(e){if(e.key==='Backspace'||e.key==='ArrowLeft'){if(hist.length)show(hist.pop(),false)}});show((location.hash||'').slice(1)||${JSON.stringify(start)},false);<\/script></body></html>`;
+document.addEventListener('keydown',function(e){if(e.key==='Backspace'||e.key==='ArrowLeft'){if(hist.length)show(hist.pop(),false)}});show((location.hash||'').slice(1)||${jsVal(start)},false);<\/script></body></html>`;
 };
 
 /* ============ kod HTML + CSS ============ */
 const H = (s) => esc(s == null ? '' : s);
 const iconSvg = (name, size = 20) => (KM.ICONS[name] ? `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${name === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${KM.ICONS[name]}"/></svg>` : '');
+const px = (v, d) => num(v, d, 0, 2000);
 function htmlOf(e) {
+  e = geo(e);
   const p = e.p; const L = KM.lines;
-  const go = '';
+  const go = '', lv = KM.oneOf(+p.level, [1, 2, 3], 1);
   const raw = () => `<div class="raw"${go}>${KM.screenSVG ? `<svg width="${e.w}" height="${e.h}" viewBox="0 0 ${e.w} ${e.h}">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg>` : ''}</div>`;
   switch (e.type) {
-    case 'text': return `<p class="txt" style="font-size:${p.size || 16}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.bold ? ';font-weight:700' : ''}${p.color ? ';color:' + p.color : ''}"${go}>${H(p.text).replace(/\n/g, '<br>')}</p>`;
-    case 'heading': return `<h${p.level || 1} style="text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.color ? ';color:' + p.color : ''}"${go}>${H(p.text)}</h${p.level || 1}>`;
-    case 'para': return `<p style="font-size:${p.size || 14}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.color ? ';color:' + p.color : ''}">${H(p.text)}</p>`;
-    case 'link': return `<a href="#" style="font-size:${p.size || 15}px"${go}>${H(p.text)}</a>`;
-    case 'button': return `<button class="btn ${p.variant || 'primary'}${p.pill ? ' pill' : ''}"${p.disabled ? ' disabled' : ''}${p.color ? ` style="--acc:${p.color}"` : ''}${go}>${p.icon ? iconSvg(p.icon, 18) : ''}${H(p.text)}</button>`;
+    case 'text': return `<p class="txt" style="font-size:${px(p.size, 16) || 16}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${p.bold ? ';font-weight:700' : ''}${color(p.color) ? ';color:' + color(p.color) : ''}"${go}>${H(p.text).replace(/\n/g, '<br>')}</p>`;
+    case 'heading': return `<h${lv} style="text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${color(p.color) ? ';color:' + color(p.color) : ''}"${go}>${H(p.text)}</h${lv}>`;
+    case 'para': return `<p style="font-size:${px(p.size, 14) || 14}px;text-align:${{ middle: 'center', end: 'right' }[p.align] || 'left'}${color(p.color) ? ';color:' + color(p.color) : ''}">${H(p.text)}</p>`;
+    case 'link': return `<a href="#" style="font-size:${px(p.size, 15) || 15}px"${go}>${H(p.text)}</a>`;
+    case 'button': return `<button class="btn ${H(p.variant || 'primary')}${p.pill ? ' pill' : ''}"${p.disabled ? ' disabled' : ''}${color(p.color) ? ` style="--acc:${color(p.color)}"` : ''}${go}>${p.icon ? iconSvg(p.icon, 18) : ''}${H(p.text)}</button>`;
     case 'input': case 'date': case 'search': return `<label class="field">${p.label ? `<span>${H(p.label)}</span>` : ''}<input type="${e.type === 'search' ? 'search' : p.kind === 'password' ? 'password' : p.kind === 'email' ? 'email' : p.kind === 'number' ? 'number' : 'text'}" placeholder="${H(p.placeholder || '')}" value="${H(p.text || '')}"${p.disabled ? ' disabled' : ''}></label>`;
     case 'textarea': return `<textarea placeholder="${H(p.placeholder || '')}">${H(p.text || '')}</textarea>`;
     case 'checkbox': return `<label class="chk"><input type="checkbox"${p.on ? ' checked' : ''}${p.disabled ? ' disabled' : ''}> ${H(p.text)}</label>`;
-    case 'radio': return `<label class="chk"><input type="radio" name="r${e.id}"${p.on ? ' checked' : ''}> ${H(p.text)}</label>`;
-    case 'radios': return `<div class="group">${L(p.items).map((s, i) => `<label class="chk"><input type="${p.multi ? 'checkbox' : 'radio'}" name="g${e.id}"${i + 1 === +p.sel ? ' checked' : ''}> ${H(s)}</label>`).join('')}</div>`;
+    case 'radio': return `<label class="chk"><input type="radio" name="r${H(e.id)}"${p.on ? ' checked' : ''}> ${H(p.text)}</label>`;
+    case 'radios': return `<div class="group">${L(p.items).map((s, i) => `<label class="chk"><input type="${p.multi ? 'checkbox' : 'radio'}" name="g${H(e.id)}"${i + 1 === +p.sel ? ' checked' : ''}> ${H(s)}</label>`).join('')}</div>`;
     case 'toggle': return `<label class="chk sw"><input type="checkbox" role="switch"${p.on ? ' checked' : ''}> ${H(p.text)}</label>`;
     case 'select': return `<label class="field">${p.label ? `<span>${H(p.label)}</span>` : ''}<select><option>${H(p.text)}</option></select></label>`;
     case 'slider': return `<input type="range" value="${+p.value || 0}">`;
     case 'stepper': return `<input type="number" class="num" value="${+p.value || 0}">`;
     case 'progress': return `<progress value="${+p.value || 0}" max="100"></progress>`;
-    case 'rating': return `<span class="stars">${'★'.repeat(+p.value || 0)}${'☆'.repeat(5 - (+p.value || 0))}</span>`;
+    case 'rating': return `<span class="stars">${'★'.repeat(num(p.value, 0, 0, 5))}${'☆'.repeat(5 - Math.floor(num(p.value, 0, 0, 5)))}</span>`;
     case 'chip': return `<span class="chip${p.on ? ' on' : ''}">${H(p.text)}${p.x ? ' ×' : ''}</span>`;
     case 'navbar': return `<header class="appbar${p.filled ? ' filled' : ''}"${go}>${p.left ? `<button class="ib">${iconSvg(p.left)}</button>` : ''}<strong${p.center ? ' class="c"' : ''}>${H(p.text)}</strong>${String(p.right || '').split(/[\s,]+/).filter(Boolean).map(n => `<button class="ib">${iconSvg(n)}</button>`).join('')}</header>`;
     case 'webnav': return `<nav class="webnav${p.dark ? ' dark' : ''}"><b class="logo">${H(p.text)}</b><ul>${L(p.items).map((s, i) => `<li><a href="#"${i + 1 === +p.sel ? ' class="on"' : ''}>${H(s)}</a></li>`).join('')}</ul>${p.button ? `<button class="btn primary">${H(p.button)}</button>` : ''}</nav>`;
@@ -1687,20 +1760,20 @@ function htmlOf(e) {
     case 'list': return `<ul class="list">${L(p.items).map(r => { const [a, b] = r.split('|').map(x => x.trim()); return `<li><b>${H(a)}</b>${b ? `<small>${H(b)}</small>` : ''}</li>`; }).join('')}</ul>`;
     case 'table': { const rows = L(p.items).map(r => r.split(/\s*[|\t]\s*|,\s+/)); return `<table>${rows.map((r, i) => `<tr>${r.map(c => (i === 0 && p.header ? `<th>${H(c)}</th>` : `<td>${H(c)}</td>`)).join('')}</tr>`).join('')}</table>`; }
     case 'modal': return `<dialog open class="modal"><h3>${H(p.title)}</h3><p>${H(p.text)}</p><div class="row">${String(p.buttons || '').split(',').map((s, i, a) => `<button class="btn ${i === a.length - 1 ? 'primary' : 'secondary'}">${H(s.trim())}</button>`).join('')}</div></dialog>`;
-    case 'alert': return `<div class="alert ${p.kind || 'info'}" role="alert">${H(p.text)}</div>`;
+    case 'alert': return `<div class="alert ${H(p.kind || 'info')}" role="alert">${H(p.text)}</div>`;
     case 'accordion': return `<div class="acc">${L(p.items).map((s, i) => `<details${i + 1 === +p.open ? ' open' : ''}><summary>${H(s)}</summary><p>…</p></details>`).join('')}</div>`;
-    case 'image': return p.src ? `<img src="${H(p.src)}" alt="${H(p.text || '')}" style="object-fit:${p.fit === 'meet' ? 'contain' : 'cover'};border-radius:${p.r || 0}px">` : `<div class="img" style="border-radius:${p.r || 0}px"${go}>${H(p.text || '')}</div>`;
-    case 'icon': return `<span class="icon"${p.color ? ` style="color:${p.color}"` : ''}${go}>${iconSvg(p.icon, Math.min(e.w, e.h))}</span>`;
+    case 'image': return p.src ? `<img src="${H(p.src)}" alt="${H(p.text || '')}" style="object-fit:${p.fit === 'meet' ? 'contain' : 'cover'};border-radius:${px(p.r, 0)}px">` : `<div class="img" style="border-radius:${px(p.r, 0)}px"${go}>${H(p.text || '')}</div>`;
+    case 'icon': return `<span class="icon"${color(p.color) ? ` style="color:${color(p.color)}"` : ''}${go}>${iconSvg(p.icon, Math.min(e.w, e.h))}</span>`;
     case 'avatar': return `<span class="avatar${p.square ? ' sq' : ''}"${go}>${H(p.text || '')}</span>`;
     case 'badge': return `<span class="badge">${H(p.text)}</span>`;
-    case 'rect': return `<div class="box" style="${p.fill ? `background:${p.fill};` : ''}${p.stroke ? `border-color:${p.stroke};` : ''}border-radius:${p.r == null ? 6 : p.r}px${p.fill ? `;color:${KM.textOn(p.fill)}` : ''}"${go}>${H(p.text || '')}</div>`;
-    case 'ellipse': return `<div class="box" style="border-radius:50%${p.fill ? `;background:${p.fill}` : ''}"${go}>${H(p.text || '')}</div>`;
+    case 'rect': return `<div class="box" style="${color(p.fill) ? `background:${color(p.fill)};` : ''}${color(p.stroke) ? `border-color:${color(p.stroke)};` : ''}border-radius:${px(p.r, 6)}px${color(p.fill) ? `;color:${KM.textOn(p.fill)}` : ''}"${go}>${H(p.text || '')}</div>`;
+    case 'ellipse': return `<div class="box" style="border-radius:50%${color(p.fill) ? `;background:${color(p.fill)}` : ''}"${go}>${H(p.text || '')}</div>`;
     default: return raw();
   }
 }
 IO.toCode = () => {
-  const P = KM.P; const acc = P.accent || '#4f46e5';
-  const secs = P.screens.map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${sc.id}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${sc.bg}` : ''}">\n${KM.elsOf(sc).map(e => { const s = KM.screenOf(e); const a = e.act; const on = e.link ? ` onclick="go('${e.link}')"` : a ? (a.k === 'url' ? ` onclick="window.open('${esc(String(a.v || '').replace(/'/g, ''))}','_blank')"` : a.k === 'msg' ? ` onclick="say('${esc(String(a.v || '').replace(/'/g, '’'))}')"` : ` onclick="toggle('el_${a.v}')"`) : ''; return `    <div class="el ${e.type}${KM.isClick(e) ? ' click' : ''}" id="el_${e.id}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px${e.startHidden ? ';display:none' : ''}"${on}>${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
+  const P = KM.P; const acc = color(P.accent, '#4f46e5');
+  const secs = P.screens.map(geo).map(sc => `  <!-- ${H(sc.name)} -->\n  <section class="screen" id="${H(sc.id)}" data-name="${H(sc.name)}" style="width:${sc.w}px;height:${sc.h}px${sc.bg && sc.bg !== '#ffffff' ? `;background:${color(sc.bg, '#ffffff')}` : ''}">\n${KM.elsOf(sc).map(geo).map(e => { const s = geo(KM.screenOf(e)); const a = e.act; const on = e.link ? ` onclick="go(${jsAttr(e.link)})"` : a ? (a.k === 'url' && /^https?:\/\//i.test(a.v) ? ` onclick="window.open(${jsAttr(a.v)},'_blank')"` : a.k === 'toggle' ? ` onclick="toggle(${jsAttr('el_' + a.v)})"` : ` onclick="say(${jsAttr(a.v)})"`) : ''; return `    <div class="el ${e.type}${KM.isClick(e) ? ' click' : ''}" id="el_${H(e.id)}" style="left:${e.x - s.x}px;top:${e.y - s.y}px;width:${e.w}px;height:${e.h}px${e.startHidden ? ';display:none' : ''}"${on}>${htmlOf(e)}</div>`; }).join('\n')}\n  </section>`).join('\n');
   const css = `:root{--acc:${acc};--line:#cbd5e1;--muted:#64748b;--soft:#f1f5f9}
 *{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#e2e8f0;color:#1e293b;display:flex;flex-direction:column;align-items:center;gap:32px;padding:32px}
 .screen{position:relative;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.15);border-radius:12px;overflow:hidden;display:none}.screen.on{display:block}
@@ -1726,7 +1799,7 @@ table{width:100%;height:100%;border-collapse:collapse;font-size:14px}th,td{borde
 .icon{display:grid;place-items:center;width:100%;height:100%}.raw svg{display:block}
 nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;gap:8px;flex-wrap:wrap}nav.switch button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}nav.switch button.on{background:var(--acc);color:#fff;border-color:var(--acc)}`;
   const start = P.start || (P.screens[0] || {}).id || '';
-  const fxc = P.els.filter(KM.isClick).map(e => { const f = KM.fxCSS(e); return `#el_${e.id}{${f.base}}\n#el_${e.id}:hover{${f.hover}}\n#el_${e.id}:active{${f.active}}`; }).join('\n');
+  const fxc = P.els.filter(KM.isClick).map(e => { const f = KM.fxCSS(e), q = '#' + CSS.escape('el_' + e.id); return `${q}{${f.base}}\n${q}:hover{${f.hover}}\n${q}:active{${f.active}}`; }).join('\n');
   return `<!DOCTYPE html>
 <html lang="${KM.lang}">
 <head>
@@ -1742,7 +1815,7 @@ ${fxc}
   </style>
 </head>
 <body>
-  <nav class="switch">${P.screens.map(s => `<button onclick="go('${s.id}')" data-s="${s.id}">${H(s.name)}</button>`).join('')}</nav>
+  <nav class="switch">${P.screens.map(s => `<button onclick="go(${jsAttr(s.id)})" data-s="${H(s.id)}">${H(s.name)}</button>`).join('')}</nav>
 ${secs}
   <script>
     var hist = [], cur = null;
@@ -1754,7 +1827,7 @@ ${secs}
     }
     function toggle(id) { var x = document.getElementById(id); if (x) x.style.display = x.style.display === 'none' ? '' : 'none'; }
     function say(t) { var m = document.createElement('div'); m.className = 'say'; m.textContent = t; document.body.appendChild(m); setTimeout(function () { m.remove(); }, 2200); }
-    go(${JSON.stringify(start)}); hist = [];
+    go(${jsVal(start)}); hist = [];
   <\/script>
 </body>
 </html>
@@ -1762,12 +1835,14 @@ ${secs}
 };
 
 /* ============ draw.io ============ */
-const DS = { button: e => `rounded=1;whiteSpace=wrap;html=1;fillColor=${e.p.variant === 'secondary' ? '#f1f5f9' : e.p.variant === 'outline' || e.p.variant === 'link' ? '#ffffff' : KM.P.accent};fontColor=${e.p.variant === 'secondary' ? '#1e293b' : e.p.variant === 'outline' || e.p.variant === 'link' ? KM.P.accent : '#ffffff'};strokeColor=${KM.P.accent};fontStyle=1;`, input: () => 'rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#64748b;', text: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;', heading: () => 'text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;', para: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#475569;', link: () => 'text;html=1;fontColor=#2563eb;fontStyle=4;', ellipse: () => 'ellipse;whiteSpace=wrap;html=1;', avatar: () => 'ellipse;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#94a3b8;', image: () => 'shape=mxgraph.mockup.graphics.simpleIcon;html=1;fillColor=#f1f5f9;strokeColor=#94a3b8;', note: () => 'shape=note;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#d6b656;align=left;verticalAlign=top;spacing=8;', checkbox: () => 'text;html=1;align=left;', line: () => 'line;html=1;strokeWidth=2;', arrow: () => 'shape=singleArrow;html=1;' };
+const DS = { button: e => `rounded=1;whiteSpace=wrap;html=1;fillColor=${e.p.variant === 'secondary' ? '#f1f5f9' : e.p.variant === 'outline' || e.p.variant === 'link' ? '#ffffff' : color(KM.P.accent, '#4f46e5')};fontColor=${e.p.variant === 'secondary' ? '#1e293b' : e.p.variant === 'outline' || e.p.variant === 'link' ? color(KM.P.accent, '#4f46e5') : '#ffffff'};strokeColor=${color(KM.P.accent, '#4f46e5')};fontStyle=1;`, input: () => 'rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#64748b;', text: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;', heading: () => 'text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;', para: () => 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#475569;', link: () => 'text;html=1;fontColor=#2563eb;fontStyle=4;', ellipse: () => 'ellipse;whiteSpace=wrap;html=1;', avatar: () => 'ellipse;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#94a3b8;', image: () => 'shape=mxgraph.mockup.graphics.simpleIcon;html=1;fillColor=#f1f5f9;strokeColor=#94a3b8;', note: () => 'shape=note;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#d6b656;align=left;verticalAlign=top;spacing=8;', checkbox: () => 'text;html=1;align=left;', line: () => 'line;html=1;strokeWidth=2;', arrow: () => 'shape=singleArrow;html=1;' };
 const dlabel = e => { const p = e.p || {}; if (['list', 'table', 'tabs', 'webnav', 'sidebar', 'menu', 'bottomnav', 'breadcrumb', 'accordion', 'steps', 'radios'].includes(e.type)) return KM.lines(p.items).join('<br>'); if (e.type === 'checkbox' || e.type === 'radio' || e.type === 'toggle') return (p.on ? '☑ ' : '☐ ') + (p.text || ''); return p.text || p.title || p.placeholder || p.label || (e.type === 'image' ? '' : KM.comp(e.type).name()); };
+/** etykieta w draw.io jest kodem HTML, więc tekst zabezpieczamy dwa razy */
+const dval = s => xesc(String(s).split('<br>').map(esc).join('<br>'));
 IO.toDrawio = () => {
   let id = 2; const cells = [];
-  for (const sc of KM.P.screens) { const fb = KM.frameBox(sc); cells.push(`<mxCell id="${id++}" value="${xesc(sc.name)}" style="rounded=${sc.device === 'phone' || sc.device === 'tablet' ? 1 : 0};arcSize=6;whiteSpace=wrap;html=1;fillColor=${sc.bg || '#ffffff'};strokeColor=#334155;verticalAlign=top;labelPosition=center;verticalLabelPosition=top;align=left;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="${sc.x}" y="${sc.y}" width="${sc.w}" height="${sc.h}" as="geometry"/></mxCell>`); void fb; }
-  for (const e of KM.P.els) { const st = (DS[e.type] || (() => `rounded=1;whiteSpace=wrap;html=1;fillColor=${e.p.fill || '#ffffff'};strokeColor=${e.p.stroke || '#94a3b8'};`))(e); cells.push(`<mxCell id="${id++}" value="${xesc(dlabel(e))}" style="${st}" vertex="1" parent="1"><mxGeometry x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" as="geometry"/></mxCell>`); }
+  for (const sc of KM.P.screens.map(geo)) { const fb = KM.frameBox(sc); cells.push(`<mxCell id="${id++}" value="${dval(sc.name)}" style="rounded=${sc.device === 'phone' || sc.device === 'tablet' ? 1 : 0};arcSize=6;whiteSpace=wrap;html=1;fillColor=${color(sc.bg, '#ffffff')};strokeColor=#334155;verticalAlign=top;labelPosition=center;verticalLabelPosition=top;align=left;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="${sc.x}" y="${sc.y}" width="${sc.w}" height="${sc.h}" as="geometry"/></mxCell>`); void fb; }
+  for (const e of KM.P.els.map(geo)) { const st = (DS[e.type] || (() => `rounded=1;whiteSpace=wrap;html=1;fillColor=${color(e.p.fill, '#ffffff')};strokeColor=${color(e.p.stroke, '#94a3b8')};`))(e); cells.push(`<mxCell id="${id++}" value="${dval(dlabel(e))}" style="${st}" vertex="1" parent="1"><mxGeometry x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" as="geometry"/></mxCell>`); }
   return `<mxfile host="KapiMockup" agent="KapiMockup – CappySoft.pl"><diagram id="km" name="${xesc(KM.P.title)}"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>\n`;
 };
 
@@ -1778,7 +1853,7 @@ IO.toExcalidraw = () => {
   const text = (x, y, w, h, s, size = 16, ex = {}) => base('text', x, y, w, h, Object.assign({ text: s, fontSize: size, fontFamily: 1, textAlign: 'left', verticalAlign: 'top', containerId: null, originalText: s, lineHeight: 1.25, autoResize: true }, ex));
   for (const sc of KM.P.screens) { out.push(base('rectangle', sc.x, sc.y, sc.w, sc.h, { roundness: sc.device === 'phone' ? { type: 3 } : null, strokeWidth: 2, backgroundColor: sc.bg && sc.bg !== '#ffffff' ? sc.bg : 'transparent' })); out.push(text(sc.x, sc.y - 30, sc.w, 25, sc.name, 20)); }
   for (const e of KM.P.els) {
-    const lbl = dlabel(e).replace(/<br>/g, '\n'); const p = e.p;
+    const lbl = String(dlabel(e)).replace(/<br>/g, '\n'); const p = e.p;
     if (['text', 'heading', 'para', 'link'].includes(e.type)) { const sz = e.type === 'heading' ? 28 : e.type === 'para' ? 14 : p.size || 16; out.push(text(e.x, e.y, e.w, e.h, lbl, sz, { strokeColor: e.type === 'link' ? '#1971c2' : '#1e1e1e' })); continue; }
     if (e.type === 'line' || e.type === 'arrow') { const xy = { h: [0, e.h / 2, e.w, e.h / 2], v: [e.w / 2, 0, e.w / 2, e.h], d1: [0, 0, e.w, e.h], d2: [0, e.h, e.w, 0] }[p.dir || 'h']; out.push(base(e.type, e.x + xy[0], e.y + xy[1], Math.abs(xy[2] - xy[0]), Math.abs(xy[3] - xy[1]), { points: [[0, 0], [xy[2] - xy[0], xy[3] - xy[1]]], lastCommittedPoint: null, startBinding: null, endBinding: null, startArrowhead: e.type === 'arrow' && p.both ? 'arrow' : null, endArrowhead: e.type === 'arrow' ? 'arrow' : null, strokeStyle: p.dashed ? 'dashed' : 'solid' })); continue; }
     const round = ['ellipse', 'avatar', 'radio', 'marker'].includes(e.type);
@@ -1880,7 +1955,7 @@ const UI = KM.ui = {};
 const ED = () => KM.ed;
 
 /* ---------- preferencje ---------- */
-KM.prefs = (() => { try { return JSON.parse(localStorage.getItem('kapimockup.prefs')) || {}; } catch (e) { return {}; } })();
+KM.prefs = (() => { try { return KM.cleanPrefs(JSON.parse(localStorage.getItem('kapimockup.prefs')), { ltab: ['pal', 'scr', 'lay'], palOpen: {}, lastExport: v => typeof v === 'string', expOpts: KM.OUT_OPTS, printOpts: KM.OUT_OPTS }); } catch (e) { return {}; } })();
 KM.savePrefs = () => { try { localStorage.setItem('kapimockup.prefs', JSON.stringify(KM.prefs)); } catch (e) { } };
 
 /* ---------- powiadomienia, menu, okna ---------- */
@@ -1948,10 +2023,10 @@ UI.renderLeft = () => {
     const open = KM.prefs.palOpen || {}; el.innerHTML = KM.CATS.map(([cat, ic, pl, en]) => { const items = Object.values(KM.C).filter(c => c.cat === cat && (!q || c.name().toLowerCase().includes(q) || c.type.includes(q))); if (!items.length) return ''; const isOpen = q || open[cat] !== false;
       return `<div class="pal-grp${isOpen ? '' : ' closed'}"><button class="pal-h" data-cat="${cat}">${ic} ${esc(t(pl, en))}<span>${items.length}</span></button><div class="pal-items">${items.map(c => `<button class="pal-it" data-type="${c.type}" title="${esc(c.name())}"><span class="pal-th">${UI.thumb(c.type, KM.P.style === 'color' ? 'color' : KM.P.style)}</span><span class="pal-n">${esc(c.name())}</span></button>`).join('')}</div></div>`; }).join('') || `<div class="hint">${t('Nic nie znaleziono.', 'Nothing found.')}</div>`;
   } else if (UI.ltab === 'scr') {
-    el.innerHTML = `<div class="scr-add"><button class="btn pri" data-menu-btn="add">＋ ${t('Dodaj ekran', 'Add screen')}</button></div>` + KM.P.screens.map(sc => `<div class="scr-it${ED().curScr === sc.id ? ' on' : ''}" data-scr="${sc.id}"><span class="scr-ic">${KM.DEV[sc.device] ? KM.DEV[sc.device].icon : '⬜'}</span><span class="scr-n"><b>${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}</b><small>${sc.w}×${sc.h} · ${KM.elsOf(sc).length} ${t('el.', 'el.')}</small></span><button class="ib sm" data-sact="prev" title="${t('Podgląd', 'Preview')}">▶</button><button class="ib sm" data-sact="dup" title="${t('Duplikuj', 'Duplicate')}">⧉</button><button class="ib sm" data-sact="del" title="${t('Usuń', 'Delete')}">🗑</button></div>`).join('') + (KM.P.screens.length ? '' : `<div class="hint">${t('Projekt nie ma jeszcze ekranów. Dodaj telefon, stronę WWW albo inne urządzenie.', 'No screens yet. Add a phone, a web page or another device.')}</div>`);
+    el.innerHTML = `<div class="scr-add"><button class="btn pri" data-menu-btn="add">＋ ${t('Dodaj ekran', 'Add screen')}</button></div>` + KM.P.screens.map(sc => `<div class="scr-it${ED().curScr === sc.id ? ' on' : ''}" data-scr="${esc(sc.id)}"><span class="scr-ic">${KM.DEV[sc.device] ? KM.DEV[sc.device].icon : '⬜'}</span><span class="scr-n"><b>${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}</b><small>${esc(sc.w)}×${esc(sc.h)} · ${KM.elsOf(sc).length} ${t('el.', 'el.')}</small></span><button class="ib sm" data-sact="prev" title="${t('Podgląd', 'Preview')}">▶</button><button class="ib sm" data-sact="dup" title="${t('Duplikuj', 'Duplicate')}">⧉</button><button class="ib sm" data-sact="del" title="${t('Usuń', 'Delete')}">🗑</button></div>`).join('') + (KM.P.screens.length ? '' : `<div class="hint">${t('Projekt nie ma jeszcze ekranów. Dodaj telefon, stronę WWW albo inne urządzenie.', 'No screens yet. Add a phone, a web page or another device.')}</div>`);
   } else {
     const sc = ED().targetScreen(); const els = (sc ? KM.elsOf(sc) : KM.P.els.filter(e => !KM.screenOf(e))).slice().reverse();
-    el.innerHTML = `<div class="lay-h">${sc ? `${KM.DEV[sc.device] ? KM.DEV[sc.device].icon : ''} <b>${esc(sc.name)}</b>` : t('Poza ekranami', 'Outside screens')} <small>(${t('górne = na wierzchu', 'top = in front')})</small></div>` + els.map(e => `<div class="lay-it${ED().sel.has(e.id) ? ' on' : ''}${e.hidden ? ' hid' : ''}" data-eid="${e.id}"><span class="lay-th">${UI.thumb(e.type, 'clean')}</span><span class="lay-n">${esc(KM.io.elLabel(e))}${e.link ? ' 🔗' : ''}${e.group ? ' ⛓' : ''}</span><button class="ib sm" data-lact="eye" title="${t('Pokaż / ukryj', 'Show / hide')}">${e.hidden ? '🙈' : '👁'}</button><button class="ib sm" data-lact="lock" title="${t('Zablokuj', 'Lock')}">${e.locked ? '🔒' : '🔓'}</button></div>`).join('') + (els.length ? '' : `<div class="hint">${t('Brak elementów. Przeciągnij coś z zakładki „Elementy”.', 'No elements. Drag something from the “Elements” tab.')}</div>`);
+    el.innerHTML = `<div class="lay-h">${sc ? `${KM.DEV[sc.device] ? KM.DEV[sc.device].icon : ''} <b>${esc(sc.name)}</b>` : t('Poza ekranami', 'Outside screens')} <small>(${t('górne = na wierzchu', 'top = in front')})</small></div>` + els.map(e => `<div class="lay-it${ED().sel.has(e.id) ? ' on' : ''}${e.hidden ? ' hid' : ''}" data-eid="${esc(e.id)}"><span class="lay-th">${UI.thumb(e.type, 'clean')}</span><span class="lay-n">${esc(KM.io.elLabel(e))}${e.link ? ' 🔗' : ''}${e.group ? ' ⛓' : ''}</span><button class="ib sm" data-lact="eye" title="${t('Pokaż / ukryj', 'Show / hide')}">${e.hidden ? '🙈' : '👁'}</button><button class="ib sm" data-lact="lock" title="${t('Zablokuj', 'Lock')}">${e.locked ? '🔒' : '🔓'}</button></div>`).join('') + (els.length ? '' : `<div class="hint">${t('Brak elementów. Przeciągnij coś z zakładki „Elementy”.', 'No elements. Drag something from the “Elements” tab.')}</div>`);
   }
 };
 function leftEvents() {
@@ -1984,7 +2059,7 @@ function propField(e, p) {
   switch (p.type) {
     case 'text': return `<label class="fld">${L}<input data-p="${p.k}" value="${esc(v == null ? '' : v)}"></label>`;
     case 'area': case 'items': return `<label class="fld">${L}<textarea data-p="${p.k}" rows="${p.type === 'items' ? 5 : 3}" spellcheck="${p.type === 'area'}">${esc(v == null ? '' : v)}</textarea>${p.type === 'items' ? `<small class="hint">${t('Każda pozycja w osobnym wierszu. Ikonę dodasz nazwą na początku, np. „home Start”.', 'One item per line. Add an icon by name at the start, e.g. “home Home”.')}</small>` : ''}</label>`;
-    case 'num': return `<label class="fld inl">${L}<input type="number" data-p="${p.k}" data-num="1" value="${v == null ? '' : v}" min="${p.opt ? p.opt[0] : ''}" max="${p.opt ? p.opt[1] : ''}"></label>`;
+    case 'num': return `<label class="fld inl">${L}<input type="number" data-p="${p.k}" data-num="1" value="${esc(v)}" min="${p.opt ? p.opt[0] : ''}" max="${p.opt ? p.opt[1] : ''}"></label>`;
     case 'range': return `<label class="fld">${L} <b>${+v || 0}</b><input type="range" min="0" max="100" data-p="${p.k}" data-num="1" value="${+v || 0}"></label>`;
     case 'chk': return `<label class="chk"><input type="checkbox" data-p="${p.k}"${v ? ' checked' : ''}> ${esc(p.l())}</label>`;
     case 'seg': return `<div class="fld">${L}<div class="seg">${p.opt.map(([ov, ol]) => `<button class="${String(v) === String(ov) ? 'on' : ''}" data-pk="${p.k}" data-pv="${esc(ov)}" data-pnum="${typeof ov === 'number' ? 1 : ''}">${esc(ol())}</button>`).join('')}</div></div>`;
@@ -1998,11 +2073,11 @@ function linkField(els) {
   const e = els[0]; const sc = KM.screenOf(e); const same = (x, y) => (x.link || '') === (y.link || '') && JSON.stringify(x.act || null) === JSON.stringify(y.act || null);
   const all = els.every(x => same(x, e)); const v = !all ? '?' : e.act ? '@' + e.act.k : e.link || '';
   const others = sc ? KM.elsOf(sc).filter(x => !els.includes(x)) : [];
-  const opt = (val, lbl) => `<option value="${val}"${v === val ? ' selected' : ''}>${lbl}</option>`;
+  const opt = (val, lbl) => `<option value="${esc(val)}"${v === val ? ' selected' : ''}>${lbl}</option>`;
   let h = `<div class="ins-sec link-sec"><div class="ins-h">⚡ ${t('Po kliknięciu (prototyp)', 'On click (prototype)')}</div><select data-link="1">${opt('', t('— nic się nie dzieje —', '— nothing happens —'))}<optgroup label="${t('Przejdź do ekranu', 'Go to screen')}">${KM.P.screens.filter(s => s !== sc).map(s => opt(s.id, '➡ ' + esc(s.name))).join('')}${opt('@new', '＋ ' + t('nowy ekran…', 'new screen…'))}${opt('@back', '↩ ' + t('poprzedni ekran (wstecz)', 'previous screen (back)'))}</optgroup><optgroup label="${t('Inne akcje', 'Other actions')}">${opt('@toggle', '👁 ' + t('pokaż / ukryj element', 'show / hide element'))}${opt('@msg', '💬 ' + t('pokaż komunikat', 'show a message'))}${opt('@url', '🌐 ' + t('otwórz adres WWW', 'open a web address'))}</optgroup></select>`;
   if (all && e.act && e.act.k === 'url') h += `<label class="fld"><span class="pl">${t('Adres', 'Address')}</span><input data-actv="1" value="${esc(e.act.v || '')}" placeholder="https://…"></label>`;
   if (all && e.act && e.act.k === 'msg') h += `<label class="fld"><span class="pl">${t('Treść komunikatu', 'Message text')}</span><input data-actv="1" value="${esc(e.act.v || '')}"></label>`;
-  if (all && e.act && e.act.k === 'toggle') h += `<label class="fld"><span class="pl">${t('Który element pokazać / ukryć', 'Element to show / hide')}</span><select data-actv="1"><option value="">—</option>${others.map(x => `<option value="${x.id}"${e.act.v === x.id ? ' selected' : ''}>${esc(KM.io.elLabel(x))}${x.startHidden ? ' 🙈' : ''}</option>`).join('')}</select></label>${e.act.v && KM.el(e.act.v) && !KM.el(e.act.v).startHidden ? `<button class="btn sm" data-act="mkhidden">🙈 ${t('Ukryj ten element na starcie', 'Hide that element at start')}</button>` : ''}`;
+  if (all && e.act && e.act.k === 'toggle') h += `<label class="fld"><span class="pl">${t('Który element pokazać / ukryć', 'Element to show / hide')}</span><select data-actv="1"><option value="">—</option>${others.map(x => `<option value="${esc(x.id)}"${e.act.v === x.id ? ' selected' : ''}>${esc(KM.io.elLabel(x))}${x.startHidden ? ' 🙈' : ''}</option>`).join('')}</select></label>${e.act.v && KM.el(e.act.v) && !KM.el(e.act.v).startHidden ? `<button class="btn sm" data-act="mkhidden">🙈 ${t('Ukryj ten element na starcie', 'Hide that element at start')}</button>` : ''}`;
   if (all && KM.isClick(e)) {
     h += `<div class="fld"><span class="pl">✨ ${t('Podświetlenie po najechaniu', 'Hover highlight')}</span><div class="seg wrap">${Object.entries(KM.FX).map(([k, f]) => `<button class="${(e.fx || 'glow') === k ? 'on' : ''}" data-fx="${k}">${esc(f())}</button>`).join('')}</div></div>`;
     h += `<details class="css-box"${e.css || e.hover ? ' open' : ''}><summary>🎨 ${t('Własny CSS', 'Custom CSS')}</summary><label class="fld"><span class="pl">${t('Zawsze', 'Always')}</span><textarea data-css="css" rows="2" spellcheck="false" placeholder="cursor: pointer; border-radius: 12px;">${esc(e.css || '')}</textarea></label><label class="fld"><span class="pl">${t('Po najechaniu', 'On hover')} <code>:hover</code></span><textarea data-css="hover" rows="2" spellcheck="false" placeholder="transform: rotate(-2deg); box-shadow: 0 0 12px gold;">${esc(e.hover || '')}</textarea></label><small class="hint">${t('Działa w podglądzie ▶, w eksporcie prototypu i w kodzie HTML+CSS.', 'Works in ▶ preview, in the prototype export and in the HTML+CSS code.')}</small></details>`;
@@ -2021,7 +2096,7 @@ UI.renderSide = () => {
   if (els.length === 1) {
     const e = els[0]; const c = KM.comp(e.type); const sc = KM.screenOf(e); const ox = sc ? sc.x : 0, oy = sc ? sc.y : 0;
     el.innerHTML = `<div class="ins-title"><span class="big-th">${UI.thumb(e.type, 'clean')}</span><b>${esc(c.name())}</b>${e.locked ? ' 🔒' : ''}</div>
-<div class="ins-sec geo"><label>X<input type="number" data-g="x" value="${e.x - ox}"></label><label>Y<input type="number" data-g="y" value="${e.y - oy}"></label><label>${t('Szer.', 'W')}<input type="number" data-g="w" value="${e.w}" min="1"></label><label>${t('Wys.', 'H')}<input type="number" data-g="h" value="${e.h}" min="1"></label></div>
+<div class="ins-sec geo"><label>X<input type="number" data-g="x" value="${+(e.x - ox)}"></label><label>Y<input type="number" data-g="y" value="${+(e.y - oy)}"></label><label>${t('Szer.', 'W')}<input type="number" data-g="w" value="${esc(e.w)}" min="1"></label><label>${t('Wys.', 'H')}<input type="number" data-g="h" value="${esc(e.h)}" min="1"></label></div>
 ${c.props.length ? `<div class="ins-sec">${c.props.map(p => propField(e, p)).join('')}</div>` : ''}${linkField(els)}
 <div class="ins-sec"><div class="row act-row"><button class="btn sm" data-act="dup">⧉ ${t('Duplikuj', 'Duplicate')}</button><button class="btn sm" data-act="front">⏫ ${t('Na wierzch', 'Front')}</button><button class="btn sm" data-act="back">⏬ ${t('Na spód', 'Back')}</button><button class="btn sm" data-act="lock">${e.locked ? '🔓 ' + t('Odblokuj', 'Unlock') : '🔒 ' + t('Zablokuj', 'Lock')}</button>${e.group ? `<button class="btn sm" data-act="ungroup">⛓ ${t('Rozgrupuj', 'Ungroup')}</button>` : ''}<button class="btn sm danger" data-act="del">🗑 ${t('Usuń', 'Delete')}</button></div></div>`;
   } else if (els.length > 1) {
@@ -2030,7 +2105,7 @@ ${c.props.length ? `<div class="ins-sec">${c.props.map(p => propField(e, p)).joi
     const sc = KM.scr(ed.selScr);
     el.innerHTML = `<div class="ins-title"><span class="big-ic">${KM.DEV[sc.device] ? KM.DEV[sc.device].icon : '⬜'}</span><b>${t('Ekran', 'Screen')}</b></div><div class="ins-sec"><label class="fld"><span class="pl">${t('Nazwa', 'Name')}</span><input data-s="name" value="${esc(sc.name)}"></label>
 <div class="fld"><span class="pl">${t('Urządzenie', 'Device')}</span><div class="seg wrap">${Object.entries(KM.DEV).map(([k, d]) => `<button class="${sc.device === k ? 'on' : ''}" data-dev="${k}" title="${esc(d.name())}">${d.icon} ${esc(d.name())}</button>`).join('')}</div></div>
-<div class="geo"><label>${t('Szer.', 'W')}<input type="number" data-s="w" data-num="1" value="${sc.w}"></label><label>${t('Wys.', 'H')}<input type="number" data-s="h" data-num="1" value="${sc.h}"></label></div>
+<div class="geo"><label>${t('Szer.', 'W')}<input type="number" data-s="w" data-num="1" value="${esc(sc.w)}"></label><label>${t('Wys.', 'H')}<input type="number" data-s="h" data-num="1" value="${esc(sc.h)}"></label></div>
 ${sc.device === 'browser' ? `<label class="fld"><span class="pl">${t('Adres w pasku przeglądarki', 'Address bar URL')}</span><input data-s="url" value="${esc(sc.url || '')}"></label>` : ''}<div class="fld"><span class="pl">${t('Tło ekranu', 'Background')}</span>${colorRow('sbg', 'bg', sc.bg === '#ffffff' ? '' : sc.bg)}</div>
 <label class="fld"><span class="pl">📝 ${t('Opis ekranu (trafia do specyfikacji)', 'Screen description (goes to the spec)')}</span><textarea data-s="notes" rows="4" placeholder="${t('Co użytkownik robi na tym ekranie?', 'What does the user do here?')}">${esc(sc.notes || '')}</textarea></label>
 <label class="chk"><input type="checkbox" data-start="1"${KM.P.start === sc.id ? ' checked' : ''}> ▶ ${t('Ekran startowy prototypu', 'Prototype start screen')}</label></div>
@@ -2039,7 +2114,7 @@ ${sc.device === 'browser' ? `<label class="fld"><span class="pl">${t('Adres w pa
     const P = KM.P; const demo = st => { const e1 = KM.newEl('button', 10, 8, 100, 36, { text: 'OK' }); e1.id = 'd1' + st; const e2 = KM.newEl('checkbox', 122, 14, 90, 24, { text: t('Tak', 'Yes') }); e2.id = 'd2' + st; const S1 = KM.style(st, P.accent, e1.id), S2 = KM.style(st, P.accent, e2.id); return `<svg viewBox="0 0 220 52"><g transform="translate(10,8)">${KM.comp('button').draw(e1, S1)}</g><g transform="translate(122,14)">${KM.comp('checkbox').draw(e2, S2)}</g></svg>`; };
     el.innerHTML = `<div class="ins-title"><span class="big-ic">🦫</span><b>${t('Projekt', 'Project')}</b></div><div class="ins-sec"><div class="ins-h">✏️ ${t('Styl makiety', 'Mockup style')}</div><div class="styles">${Object.entries(KM.STYLES).map(([k, f]) => `<button class="st-card2${P.style === k ? ' on' : ''}" data-style="${k}">${demo(k)}<span>${esc(f())}</span></button>`).join('')}</div>
 <div class="ins-h">🎨 ${t('Kolor przewodni', 'Accent colour')}</div>${colorRow('acc', 'accent', P.accent, false)}</div>
-<div class="ins-sec"><label class="chk"><input type="checkbox" data-pp="snap"${P.snap ? ' checked' : ''}> ${t('Siatka i przyciąganie', 'Grid & snapping')}</label><label class="fld inl"><span class="pl">${t('Krok siatki', 'Grid step')}</span><input type="number" min="2" max="64" data-pp="grid" data-num="1" value="${P.grid}"></label><label class="chk"><input type="checkbox" data-pp="showLinks"${P.showLinks ? ' checked' : ''}> ${t('Pokaż strzałki przejść między ekranami', 'Show link arrows between screens')}</label></div>
+<div class="ins-sec"><label class="chk"><input type="checkbox" data-pp="snap"${P.snap ? ' checked' : ''}> ${t('Siatka i przyciąganie', 'Grid & snapping')}</label><label class="fld inl"><span class="pl">${t('Krok siatki', 'Grid step')}</span><input type="number" min="2" max="64" data-pp="grid" data-num="1" value="${esc(P.grid)}"></label><label class="chk"><input type="checkbox" data-pp="showLinks"${P.showLinks ? ' checked' : ''}> ${t('Pokaż strzałki przejść między ekranami', 'Show link arrows between screens')}</label></div>
 <div class="ins-sec"><div class="stats">${t('Ekrany', 'Screens')}: <b>${P.screens.length}</b> · ${t('elementy', 'elements')}: <b>${P.els.length}</b> · ${t('przejścia', 'links')}: <b>${P.els.filter(e => e.link).length}</b></div></div>
 <div class="ins-sec tips"><div class="ins-h">💡 ${t('Jak pracować', 'How to work')}</div><ul><li>${t('Przeciągnij element z lewej na ekran albo po prostu go kliknij.', 'Drag an element from the left onto a screen, or just click it.')}</li><li>${t('Dwuklik na elemencie zmienia jego tekst. Pozostałe ustawienia są w tym panelu.', 'Double-click an element to edit its text. Other settings are in this panel.')}</li><li>${t('Połącz przycisk z innym ekranem (sekcja „Po kliknięciu”), a potem uruchom ▶ Podgląd.', 'Link a button to another screen (“On click”), then press ▶ Preview.')}</li><li>${t('Spacja + przeciąganie przesuwa widok, Ctrl + kółko przybliża.', 'Space + drag pans, Ctrl + wheel zooms.')}</li><li>${t('Alt + przeciąganie kopiuje element.', 'Alt + drag copies an element.')}</li></ul></div>`;
   }
@@ -2087,15 +2162,15 @@ UI.preview = (from) => {
   if (!KM.P.screens.length) { UI.toast('ℹ️ ' + t('Najpierw dodaj ekran.', 'Add a screen first.')); return; }
   if (ED().editing) ED().commitEdit(); UI.previewing = true; pHist = []; document.body.classList.add('previewing');
   const box = $('#preview'); box.style.display = 'flex';
-  box.querySelector('.pv-sel').innerHTML = KM.P.screens.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  box.querySelector('.pv-sel').innerHTML = KM.P.screens.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   pShown = new Set(); showP(from || KM.P.start || KM.P.screens[0].id, false);
 };
 let pShown = new Set();
 /** warstwa interaktywna: element jako osobny obrazek w pozycji %, z efektem CSS */
 UI.liveLayer = (sc, fb, pad, W, H, shown) => {
   const live = KM.liveEls(sc, shown); let css = '';
-  const html = live.map(e => { const f = KM.fxCSS(e); const clk = KM.isClick(e); if (clk) css += `#h_${e.id}{${f.base}}#h_${e.id}:hover{${f.hover}}#h_${e.id}:active{${f.active}}`; const go = e.act ? `data-act="${e.act.k}" data-v="${esc(e.act.v || '')}"` : `data-go="${esc(e.link || '')}"`;
-    return `<${clk ? 'a' : 'div'} class="${clk ? 'hot' : 'live'}" id="h_${e.id}" ${clk ? go : ''} title="${esc(clk ? KM.actLabel(e) : '')}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></${clk ? 'a' : 'div'}>`; }).join('');
+  const html = live.map(e => { e = KM.geo(e); const f = KM.fxCSS(e); const clk = KM.isClick(e); if (clk) { const q = '#' + CSS.escape('h_' + e.id); css += `${q}{${f.base}}${q}:hover{${f.hover}}${q}:active{${f.active}}`; } const go = e.act ? `data-act="${esc(e.act.k)}" data-v="${esc(e.act.v || '')}"` : `data-go="${esc(e.link || '')}"`;
+    return `<${clk ? 'a' : 'div'} class="${clk ? 'hot' : 'live'}" id="h_${esc(e.id)}" ${clk ? go : ''} title="${esc(clk ? KM.actLabel(e) : '')}" style="left:${(e.x - fb.x + pad) / W * 100}%;top:${(e.y - fb.y + pad) / H * 100}%;width:${e.w / W * 100}%;height:${e.h / H * 100}%"><svg viewBox="0 0 ${e.w} ${e.h}" preserveAspectRatio="none" overflow="visible">${KM.drawEl(Object.assign({}, e, { x: 0, y: 0 }), { plain: true })}</svg></${clk ? 'a' : 'div'}>`; }).join('');
   return { html, css, ids: new Set(KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).map(e => e.id)) };
 };
 function showP(id, push) {
@@ -2130,7 +2205,7 @@ function optsHtml(op, o) {
   const seg = (k, list) => `<div class="seg">${list.map(([v, l]) => `<button class="${o[k] === v ? 'on' : ''}" data-o="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   return (op.includes('what') ? `<div class="fld"><span>${t('Co eksportować', 'What to export')}</span>${seg('what', [['cur', t('bieżący ekran', 'current screen')], ['all', t('wszystkie ekrany', 'all screens') + ` (${KM.P.screens.length})`], ['canvas', t('cały obszar', 'whole canvas')]])}</div>` : '') +
     (op.includes('scale') ? `<div class="fld"><span>${t('Rozdzielczość', 'Resolution')}</span>${seg('scale', [[1, '1×'], [2, '2×'], [3, '3×']])}</div>` : '') +
-    (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${o.quality}" data-o="quality"></label>` : '') +
+    (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${+o.quality}" data-o="quality"></label>` : '') +
     (op.includes('mono') ? `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}</div>` : '') +
     (op.includes('paper') ? `<div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` : '') +
     (op.includes('frame') ? `<label class="chk"><input type="checkbox" data-o="frame"${o.frame ? ' checked' : ''}> ${t('z ramką urządzenia', 'with device frame')}</label><br>` : '') +
@@ -2185,7 +2260,7 @@ UI.start = (first) => {
 <div class="st-sec">${t('Nowy pusty projekt – wybierz urządzenie', 'New blank project – choose a device')}</div><div class="st-devs">${Object.entries(KM.DEV).map(([k, d]) => `<button class="st-dev" data-dev="${k}"><span>${d.icon}</span><b>${esc(d.name())}</b><small>${d.w}×${d.h}</small></button>`).join('')}</div>
 <div class="st-sec">${t('…albo zacznij od przykładu', '…or start from an example')}</div><div class="st-grid">${KM.TEMPLATES.map((tp, i) => `<button class="st-card" data-tpl="${tp.id}"><div class="st-th">${thumbs[i]}</div><b>${tp.icon} ${esc(tp.name())}</b></button>`).join('')}</div>
 <div class="st-row"><button class="btn" data-act="open">📂 ${t('Otwórz plik…', 'Open file…')}</button>${KM.app.hasAutosave() && first ? `<button class="btn pri" data-act="continue">↩ ${t('Wróć do ostatniej pracy', 'Continue last work')}</button>` : ''}</div>
-${recent.length ? `<div class="st-sec">${t('Ostatnie projekty', 'Recent projects')}</div><div class="st-recent">${recent.map((r, i) => `<button data-recent="${i}"><b>${esc(r.title)}</b><span>${esc(new Date(r.at).toLocaleString(KM.lang === 'en' ? 'en-GB' : 'pl-PL'))} · ${r.screens} ${t('ekr.', 'scr.')}</span></button>`).join('')}</div>` : ''}<div class="st-foot">© 2026 CappySoft.pl</div></div>`, 'startm' + (first ? ' sticky' : ''));
+${recent.length ? `<div class="st-sec">${t('Ostatnie projekty', 'Recent projects')}</div><div class="st-recent">${recent.map((r, i) => `<button data-recent="${i}"><b>${esc(r.title)}</b><span>${esc(new Date(r.at).toLocaleString(KM.lang === 'en' ? 'en-GB' : 'pl-PL'))} · ${+r.screens || 0} ${t('ekr.', 'scr.')}</span></button>`).join('')}</div>` : ''}<div class="st-foot">© 2026 CappySoft.pl</div></div>`, 'startm' + (first ? ' sticky' : ''));
   m.addEventListener('click', ev => {
     const dv = ev.target.closest('[data-dev]'); if (dv) { UI.closeModal(); KM.app.newProject(null, dv.dataset.dev); return; }
     const tp = ev.target.closest('[data-tpl]'); if (tp) { UI.closeModal(); KM.app.newProject(KM.template(tp.dataset.tpl)); return; }
@@ -2253,12 +2328,12 @@ APP.autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { loc
 APP.saveView = () => APP.autosave();
 APP.hasAutosave = () => { try { return !!localStorage.getItem(AUTO); } catch (e) { return false; } };
 APP.savedLabel = () => (APP.autoAt ? `✓ ${t('autozapis', 'autosaved')} ${APP.autoAt.toLocaleTimeString(KM.lang === 'en' ? 'en-GB' : 'pl-PL', { hour: '2-digit', minute: '2-digit' })}` : '');
-APP.recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (e) { return []; } };
+APP.recent = () => { try { const L = JSON.parse(localStorage.getItem(RECENT)); return Array.isArray(L) ? L.filter(r => r && typeof r.title === 'string' && typeof r.data === 'string') : []; } catch (e) { return []; } };
 APP.addRecent = () => { try { const data = serialize(); if (data.length > 2500000) return; const L = APP.recent().filter(r => r.title !== KM.P.title); L.unshift({ title: KM.P.title, at: Date.now(), screens: KM.P.screens.length, data }); localStorage.setItem(RECENT, JSON.stringify(L.slice(0, 5))); } catch (e) { } };
-APP.openRecent = i => { const r = APP.recent()[i]; if (r) APP.loadProject(JSON.parse(r.data)); };
+APP.openRecent = i => { const r = APP.recent()[i]; if (!r) return; let P = null; try { P = JSON.parse(r.data); } catch (e) { } APP.loadProject(P); };
 
 APP.init = () => {
-  KM.lang = Q.get('lang') || KM.prefs.lang || ((navigator.language || 'pl').startsWith('pl') ? 'pl' : 'en'); document.documentElement.lang = KM.lang;
+  KM.lang = KM.oneOf(Q.get('lang'), ['pl', 'en'], '') || KM.prefs.lang || ((navigator.language || 'pl').startsWith('pl') ? 'pl' : 'en'); document.documentElement.lang = KM.lang;
   if (Q.get('dark') === '1' || (Q.get('dark') !== '0' && KM.prefs.dark)) document.body.classList.add('dark');
   $('#logo').innerHTML = KM.LOGO(30);
   let P = null; try { P = JSON.parse(localStorage.getItem(AUTO)); if (P) P = KM.normalize(P); } catch (e) { P = null; }

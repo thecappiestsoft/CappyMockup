@@ -89,7 +89,7 @@ const THEME = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme x
 /** slides: [{ title, color, image: {png, w, h}, bullets: [{ text, lvl }] }] */
 O.pptx = (title, slides) => {
   const SW = 12192000, SH = 6858000; const files = []; const lang = KM.lang === 'en' ? 'en-US' : 'pl-PL';
-  const hexc = c => String(c || '#312e81').replace('#', '').toUpperCase();
+  const hexc = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#312e81').slice(1).toUpperCase();
   slides.forEach((s, i) => {
     const n = i + 1; let tree = GRP;
     tree += `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="260000"/><a:ext cx="${SW - 914400}" cy="760000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="${lang}" sz="3200" b="1"><a:solidFill><a:srgbClr val="${hexc(s.color)}"/></a:solidFill></a:rPr><a:t>${xesc(s.title)}</a:t></a:r></a:p></p:txBody></p:sp>`;
