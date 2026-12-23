@@ -1,7 +1,7 @@
 /* KapiMockup · style rysowania (szkic odręczny, czysty szkielet, kolorowy, druk) i ikony */
 'use strict';
 (function () {
-const { esc, wrap, measure, FONT } = KM;
+const { esc, color, wrap, measure, FONT } = KM;
 const F = v => Math.round(v * 10) / 10;
 KM.F = F;
 const HAND = '"Comic Sans MS", "Segoe Print", "Chalkboard SE", "Comic Neue", "Patrick Hand", cursive';
@@ -29,6 +29,7 @@ KM.ICONS = {
   sun: 'M12 16a4 4 0 1 0 0-8a4 4 0 1 0 0 8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', moon: 'M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z',
   refresh: 'M20 5v5h-5M4 19v-5h5M18.5 10A7 7 0 0 0 6 7.5M5.5 14A7 7 0 0 0 18 16.5', link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1',
 };
+Object.setPrototypeOf(KM.ICONS, null);
 KM.iconNames = () => Object.keys(KM.ICONS);
 const FILLED = new Set(['play']);
 
@@ -44,7 +45,7 @@ KM.STYLES = { sketch: () => KM.t('Szkic odręczny', 'Hand-drawn sketch'), clean:
 /** S – zestaw narzędzi do rysowania w danym stylu; seed – id elementu (stałe „drżenie” kreski) */
 KM.style = (kind, accent, seed = 'x') => {
   const mono = kind === 'mono'; const sk = kind === 'sketch'; const col = kind === 'color';
-  const acc = mono ? '#000000' : sk ? '#1f2937' : (accent || '#4f46e5');
+  const acc = mono ? '#000000' : sk ? '#1f2937' : color(accent, '#4f46e5');
   const S = {
     kind, sk, mono, col, font: sk ? HAND : FONT,
     ink: mono ? '#000000' : sk ? '#1f2937' : col ? '#1e293b' : '#334155',
@@ -60,7 +61,7 @@ KM.style = (kind, accent, seed = 'x') => {
   /** kolor użytkownika: w druku zawsze biel/czerń */
   S.uc = (c, dflt) => (mono ? (dflt || '#ffffff') : (c || dflt));
   const R = rng(seed); const j = (a = 1) => (sk ? (R() - 0.5) * 2 * a : 0);
-  const at = o => `${o.fill !== undefined ? ` fill="${o.fill}"` : ' fill="none"'}${o.stroke ? ` stroke="${o.stroke}" stroke-width="${o.sw || S.sw}"` : ''}${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.op != null ? ` opacity="${o.op}"` : ''} stroke-linecap="round" stroke-linejoin="round"`;
+  const at = o => `${o.fill !== undefined ? ` fill="${esc(o.fill)}"` : ' fill="none"'}${o.stroke ? ` stroke="${esc(o.stroke)}" stroke-width="${+o.sw || S.sw}"` : ''}${o.dash ? ` stroke-dasharray="${esc(o.dash)}"` : ''}${o.op != null ? ` opacity="${+o.op}"` : ''} stroke-linecap="round" stroke-linejoin="round"`;
   const seg = (x1, y1, x2, y2, a = 1.2) => { const mx = (x1 + x2) / 2 + j(a), my = (y1 + y2) / 2 + j(a); return `Q${F(mx)} ${F(my)} ${F(x2 + j(0.6))} ${F(y2 + j(0.6))}`; };
   S.rect = (x, y, w, h, o = {}) => {
     const r = Math.min(o.r == null ? S.r : o.r, w / 2, h / 2); const stroke = o.stroke === undefined ? S.ln : o.stroke;
@@ -96,12 +97,12 @@ KM.style = (kind, accent, seed = 'x') => {
     const anchor = o.anchor || 'start'; const ax = anchor === 'middle' ? x + (o.w || 0) / 2 : anchor === 'end' ? x + (o.w || 0) : x;
     const base = ty + lh / 2 + size * 0.35;
     const deco = [o.underline ? 'underline' : '', o.strike ? 'line-through' : ''].filter(Boolean).join(' ');
-    return `<text x="${F(ax)}" y="${F(base)}" font-size="${F(size)}" fill="${o.color || S.ink}" text-anchor="${anchor}" font-family="${esc(font)}"${o.bold ? ' font-weight="700"' : ''}${o.italic ? ' font-style="italic"' : ''}${deco ? ` text-decoration="${deco}"` : ''}${o.op != null ? ` opacity="${o.op}"` : ''}>${lines.map((l, i) => `<tspan x="${F(ax)}" dy="${i ? F(lh) : 0}">${esc(l) || ' '}</tspan>`).join('')}</text>`;
+    return `<text x="${F(ax)}" y="${F(base)}" font-size="${F(size)}" fill="${esc(o.color || S.ink)}" text-anchor="${esc(anchor)}" font-family="${esc(font)}"${o.bold ? ' font-weight="700"' : ''}${o.italic ? ' font-style="italic"' : ''}${deco ? ` text-decoration="${deco}"` : ''}${o.op != null ? ` opacity="${+o.op}"` : ''}>${lines.map((l, i) => `<tspan x="${F(ax)}" dy="${i ? F(lh) : 0}">${esc(l) || ' '}</tspan>`).join('')}</text>`;
   };
   S.tw = (str, size = 14, bold = false) => measure(str, size, bold, false, S.font);
   S.icon = (name, x, y, size = 20, color) => {
     const d = KM.ICONS[name]; if (!d) return name ? S.text(x, y, name, { size: size * 0.8, w: size, anchor: 'middle', h: size, valign: 'middle', color }) : '';
-    const k = size / 24; const c = color || S.ink; const fl = FILLED.has(name);
+    const k = size / 24; const c = esc(color || S.ink); const fl = FILLED.has(name);
     return `<path transform="translate(${F(x)},${F(y)}) scale(${F(k * 1000) / 1000})" d="${d}" fill="${fl ? c : 'none'}" stroke="${c}" stroke-width="${F((sk ? 2.1 : 1.9) * Math.max(1, 1 / Math.max(k, 0.6)) * (name === 'more' ? 1.6 : 1))}" stroke-linecap="round" stroke-linejoin="round"/>`;
   };
   /** krzyżyk zastępczy obrazu */

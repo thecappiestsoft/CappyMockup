@@ -45,7 +45,7 @@ C.arrow = { cat: 'basic', name: () => t('Strzałka', 'Arrow'), pi: '➝', w: 160
     return S.line(a, b, c, d, { stroke: col, sw: 1.8, dash: e.p.dashed ? '6 5' : '' }) + head(a, b, c, d) + (e.p.both ? head(c, d, a, b) : ''); } };
 C.image = { cat: 'basic', name: () => t('Obraz', 'Image'), pi: '🖼️', w: 200, h: 140, d: () => ({ text: '', r: 0 }), edit: 'text',
   props: [P('text', 'text', 'Podpis', 'Caption'), P('src', 'image', 'Plik obrazu', 'Image file'), P('r', 'num', 'Zaokrąglenie', 'Radius', [0, 200]), P('fit', 'seg', 'Dopasowanie', 'Fit', O(['slice', 'wypełnij', 'cover'], ['meet', 'zmieść', 'contain']))],
-  draw: (e, S, id) => { if (e.p.src) { const cid = 'ic' + id; return `<defs><clipPath id="${cid}"><rect width="${e.w}" height="${e.h}" rx="${e.p.r || 0}"/></clipPath></defs><image href="${KM.esc(e.p.src)}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid ${e.p.fit || 'slice'}" clip-path="url(#${cid})"${S.mono ? ' style="filter:grayscale(1)"' : ''}/>` + S.rect(0, 0, e.w, e.h, { r: e.p.r || 0, stroke: S.ln, sw: 1 }); }
+  draw: (e, S, id) => { if (e.p.src) { const cid = KM.esc('ic' + id), r = +e.p.r || 0; return `<defs><clipPath id="${cid}"><rect width="${e.w}" height="${e.h}" rx="${r}"/></clipPath></defs><image href="${KM.esc(e.p.src)}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid ${e.p.fit === 'meet' ? 'meet' : 'slice'}" clip-path="url(#${cid})"${S.mono ? ' style="filter:grayscale(1)"' : ''}/>` + S.rect(0, 0, e.w, e.h, { r: e.p.r || 0, stroke: S.ln, sw: 1 }); }
     const s = Math.min(48, Math.min(e.w, e.h) * 0.28); return S.xbox(0, 0, e.w, e.h, { r: e.p.r || 0 }) + (Math.min(e.w, e.h) > 40 ? `<rect x="${F(e.w / 2 - s * 0.7)}" y="${F(e.h / 2 - s * 0.7)}" width="${F(s * 1.4)}" height="${F(s * 1.4)}" fill="${S.soft}"/>` + S.icon('image', e.w / 2 - s / 2, e.h / 2 - s / 2, s, S.muted) : '') + (e.p.text ? S.text(4, e.h - 22, e.p.text, { size: 12, w: e.w - 8, anchor: 'middle', color: S.muted }) : ''); } };
 C.icon = { cat: 'basic', name: () => t('Ikona', 'Icon'), pi: '★', w: 32, h: 32, d: () => ({ icon: 'star' }),
   props: [ICONP, COLOR], draw: (e, S) => S.icon(e.p.icon, (e.w - Math.min(e.w, e.h)) / 2, (e.h - Math.min(e.w, e.h)) / 2, Math.min(e.w, e.h), S.uc(e.p.color, S.ink)) };
@@ -266,5 +266,6 @@ C.callout = { cat: 'notes', name: () => t('Komentarz ze strzałką', 'Callout'),
 
 /* ---------- metadane ---------- */
 for (const [k, c] of Object.entries(C)) c.type = k;
+Object.setPrototypeOf(C, null);
 KM.comp = type => C[type] || C.rect;
 })();

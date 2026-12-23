@@ -1,14 +1,14 @@
 /* KapiMockup · rysowanie: ramki urządzeń, ekrany, elementy, połączenia prototypu, eksport SVG */
 'use strict';
 (function () {
-const { t, esc, F } = KM;
+const { t, esc, F, geo, color } = KM;
 
 /* ---------- interakcje prototypu: akcje i efekty po najechaniu ---------- */
 KM.isClick = e => !!(e && (e.link || e.act));
 KM.FX = { glow: () => t('blask', 'glow'), lift: () => t('uniesienie', 'lift'), zoom: () => t('powiększenie', 'zoom'), bright: () => t('jaśniej', 'brighter'), border: () => t('ramka', 'outline'), none: () => t('brak', 'none') };
 /** CSS dla elementu klikalnego: { base, hover, active } */
 KM.fxCSS = e => {
-  const a = KM.P.accent || '#4f46e5'; const fx = e.fx || 'glow'; let base = 'transition:transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease, outline-color .15s;border-radius:8px;', hover = '', active = fx === 'none' ? '' : 'transform:scale(.97);';
+  const a = color(KM.P.accent, '#4f46e5'); const fx = e.fx || 'glow'; let base = 'transition:transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease, outline-color .15s;border-radius:8px;', hover = '', active = fx === 'none' ? '' : 'transform:scale(.97);';
   if (fx === 'glow') hover = `box-shadow:0 0 0 3px ${a}66, 0 6px 16px ${a}40;background:${a}14;`;
   if (fx === 'lift') hover = 'transform:translateY(-3px);box-shadow:0 12px 22px rgba(15,23,42,.28);';
   if (fx === 'zoom') hover = 'transform:scale(1.06);';
@@ -26,9 +26,9 @@ KM.actLabel = e => {
 /** elementy do warstwy interaktywnej podglądu: klikalne i ukryte na starcie (pokazywane akcją) */
 KM.liveEls = (sc, shown) => KM.elsOf(sc).filter(e => KM.isClick(e) || e.startHidden).filter(e => !e.startHidden || (shown && shown.has(e.id)));
 KM.drawEl = (e, o = {}) => {
-  const c = KM.comp(e.type); const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, e.id);
+  e = geo(e); const c = KM.comp(e.type); const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, e.id);
   let inner = ''; try { inner = c.draw(e, S, e.id); } catch (err) { console.error(err); inner = S.xbox(0, 0, e.w, e.h); }
-  const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${e.id}"`;
+  const clk = KM.isClick(e); const cls = o.plain ? '' : ` class="km-e${o.sel && o.sel.has(e.id) ? ' sel' : ''}${e.locked ? ' locked' : ''}${clk ? ' haslink' : ''}" data-id="${esc(e.id)}"`;
   const badge = !o.plain && clk && KM.P.showLinks ? `<g class="km-badge" transform="translate(${F(e.w - 4)},-6)"><circle r="8" fill="#6366f1" stroke="#fff" stroke-width="1.5"/><path d="M-2.5 -4.5L-0.5 0.5H2.5L0 4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><title>${KM.esc(KM.actLabel(e))}</title></g>` : '';
   const op = !o.plain && (e.hidden ? 0.25 : 1);
   return `<g${cls} transform="translate(${F(e.x)},${F(e.y)})"${op && op < 1 ? ` opacity="${op}"` : ''}>${o.plain ? '' : `<rect class="km-hit" width="${Math.max(e.w, 6)}" height="${Math.max(e.h, 6)}" fill="transparent"/>`}${inner}${badge}</g>`;
@@ -58,17 +58,18 @@ function frame(sc, S, o) {
 
 /* ---------- ekran ---------- */
 KM.drawScreen = (sc, els, o = {}) => {
+  sc = geo(sc);
   const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); const fr = frame(sc, S, o);
-  const cid = 'cl' + sc.id + (o.idp || '');
-  const bg = o.mono ? '#ffffff' : sc.bg || '#ffffff';
+  const cid = esc('cl' + sc.id + (o.idp || ''));
+  const bg = o.mono ? '#ffffff' : esc(sc.bg || '#ffffff');
   let s = fr.back + `<defs><clipPath id="${cid}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}"/></clipPath></defs>`;
-  s += `<rect class="km-scr-bg" data-scr="${sc.id}" x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}" fill="${bg}"/>`;
+  s += `<rect class="km-scr-bg" data-scr="${esc(sc.id)}" x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" rx="${fr.r}" fill="${bg}"/>`;
   // elementy „ukryte na starcie”: w edytorze na wierzchu z oznaczeniem, w eksportach statycznych pominięte (ekran w stanie początkowym)
   const vis = els.filter(e => !e.startHidden), hid = els.filter(e => e.startHidden);
   const showHid = !o.plain ? KM.P.showHidden !== false : !!o.showHidden;
   s += `<g clip-path="url(#${cid})">${vis.map(e => KM.drawEl(e, o)).join('')}${showHid ? hid.map(e => KM.drawEl(e, o)).join('') : ''}</g>` + fr.front;
   if (!o.plain && showHid) s += hid.map(e => `<g class="km-hidtag" pointer-events="none"><rect x="${F(e.x - 3)}" y="${F(e.y - 3)}" width="${F(e.w + 6)}" height="${F(e.h + 6)}" rx="6" fill="none" stroke="#6366f1" stroke-width="1.6" stroke-dasharray="6 4"/><g transform="translate(${F(e.x - 3)},${F(e.y - 22)})"><rect width="118" height="18" rx="9" fill="#6366f1"/><text x="9" y="13" font-size="11" font-weight="700" fill="#fff" font-family="${esc(KM.FONT)}">🙈 ${esc(t('ukryty na starcie', 'hidden at start'))}</text></g></g>`).join('');
-  if (!o.plain) { const fb = KM.frameBox(sc); s += `<g class="km-scr-lbl${o.selScr === sc.id ? ' sel' : ''}" data-scr="${sc.id}"><rect x="${F(fb.x)}" y="${F(fb.y - 30)}" width="${Math.max(80, fb.w)}" height="26" fill="transparent"/><text x="${F(fb.x + 2)}" y="${F(fb.y - 11)}" font-size="14" font-weight="600" font-family="${esc(KM.FONT)}">${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}<tspan font-weight="400" opacity="0.6">  ${sc.w}×${sc.h}</tspan></text></g>`; }
+  if (!o.plain) { const fb = KM.frameBox(sc); s += `<g class="km-scr-lbl${o.selScr === sc.id ? ' sel' : ''}" data-scr="${esc(sc.id)}"><rect x="${F(fb.x)}" y="${F(fb.y - 30)}" width="${Math.max(80, fb.w)}" height="26" fill="transparent"/><text x="${F(fb.x + 2)}" y="${F(fb.y - 11)}" font-size="14" font-weight="600" font-family="${esc(KM.FONT)}">${KM.P.start === sc.id ? '▶ ' : ''}${esc(sc.name)}<tspan font-weight="400" opacity="0.6">  ${sc.w}×${sc.h}</tspan></text></g>`; }
   return s;
 };
 
@@ -100,9 +101,9 @@ KM.worldBounds = () => { const P = KM.P; const bs = P.screens.map(KM.frameBox).m
 /* ---------- samodzielny SVG ---------- */
 /** sc – ekran (albo null = cały obszar); o: { frame, mono, bg, pad, title, scale } */
 KM.screenSVG = (sc, o = {}) => {
-  const pad = o.pad == null ? 24 : o.pad; const titleH = o.title ? 40 : 0; let b, body;
+  const pad = o.pad == null ? 24 : o.pad; const titleH = o.title ? 40 : 0; let b, body; if (sc) sc = geo(sc);
   if (sc) { b = o.frame === false ? { x: sc.x, y: sc.y, w: sc.w, h: sc.h } : KM.frameBox(sc); const els = KM.elsOf(sc).filter(e => !(o.hide && o.hide.has(e.id)));
-    if (o.frame === false) { const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); body = `<rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" fill="${o.mono ? '#fff' : sc.bg || '#fff'}"/><defs><clipPath id="clx${sc.id}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}"/></clipPath></defs><g clip-path="url(#clx${sc.id})">${els.map(e => KM.drawEl(e, { plain: true, mono: o.mono })).join('')}</g>`; void S; }
+    if (o.frame === false) { const S = KM.style(o.mono ? 'mono' : KM.P.style, KM.P.accent, sc.id); body = `<rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}" fill="${o.mono ? '#fff' : esc(sc.bg || '#fff')}"/><defs><clipPath id="clx${esc(sc.id)}"><rect x="${F(sc.x)}" y="${F(sc.y)}" width="${sc.w}" height="${sc.h}"/></clipPath></defs><g clip-path="url(#clx${esc(sc.id)})">${els.map(e => KM.drawEl(e, { plain: true, mono: o.mono })).join('')}</g>`; void S; }
     else body = KM.drawScreen(sc, els, { plain: true, mono: o.mono, idp: 'x' });
   } else { b = KM.worldBounds(); body = KM.drawWorld({ plain: true, mono: o.mono }); }
   const W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2 + titleH); const sc2 = o.scale || 1; const bg = o.bg === undefined ? '#ffffff' : o.bg;
