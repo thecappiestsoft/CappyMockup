@@ -1,4 +1,4 @@
-/* KapiMockup · rysowanie: ramki urządzeń, ekrany, elementy, połączenia prototypu, eksport SVG */
+/* CappyMockup · rysowanie: ramki urządzeń, ekrany, elementy, połączenia prototypu, eksport SVG */
 'use strict';
 (function () {
 const { t, esc, F, geo, color } = KM;

@@ -1,4 +1,4 @@
-/* KapiMockup · aplikacja: start, zapis i odczyt .KapiMockup, autozapis, ostatnie projekty, język, motyw */
+/* CappyMockup · aplikacja: start, zapis i odczyt .CappyMockup, autozapis, ostatnie projekty, język, motyw */
 'use strict';
 (function () {
 const { t, $ } = KM;
@@ -20,15 +20,15 @@ APP.loadProject = (obj, name) => {
   const nf = !obj.view; KM.P = obj; KM.clearHist(); KM.ed.sel.clear(); KM.ed.selScr = null; KM.ed.curScr = KM.P.start || null; KM.ui.renderAll(); setTimeout(() => { if (nf) KM.ed.fit(); else KM.render(); }, 30);
   APP.autosave(); APP.addRecent(); if (name) KM.ui.toast('📂 ' + t('Otwarto', 'Opened') + ': ' + name);
 };
-const serialize = () => JSON.stringify(Object.assign({}, KM.P, { format: KM.FORMAT, version: KM.VERSION, app: 'KapiMockup 1.0 – CappySoft.pl', modified: new Date().toISOString() }));
+const serialize = () => JSON.stringify(Object.assign({}, KM.P, { format: KM.FORMAT, version: KM.VERSION, app: 'CappyMockup 1.0 – CappySoft.pl', modified: new Date().toISOString() }));
 APP.serialize = serialize;
 APP.save = async (asNew) => {
   if (KM.ed.editing) KM.ed.commitEdit(); const data = serialize(); const name = KM.safeName(KM.P.title) + KM.EXT;
-  if (window.showSaveFilePicker) { try { if (!APP.handle || asNew) APP.handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'KapiMockup', accept: { 'application/json': [KM.EXT] } }] }); const w = await APP.handle.createWritable(); await w.write(data); await w.close(); KM.ui.toast('💾 ' + t('Zapisano', 'Saved') + ': ' + APP.handle.name); APP.addRecent(); return; } catch (e) { if (e && e.name === 'AbortError') return; APP.handle = null; } }
+  if (window.showSaveFilePicker) { try { if (!APP.handle || asNew) APP.handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'CappyMockup', accept: { 'application/json': [KM.EXT] } }] }); const w = await APP.handle.createWritable(); await w.write(data); await w.close(); KM.ui.toast('💾 ' + t('Zapisano', 'Saved') + ': ' + APP.handle.name); APP.addRecent(); return; } catch (e) { if (e && e.name === 'AbortError') return; APP.handle = null; } }
   KM.download(name, data, 'application/json'); APP.addRecent(); KM.ui.toast('💾 ' + t('Pobrano plik', 'Downloaded') + ': ' + name);
 };
 APP.open = async () => {
-  if (window.showOpenFilePicker) { try { const [h] = await showOpenFilePicker({ types: [{ description: 'KapiMockup', accept: { 'application/octet-stream': KM.io.accept.split(',') } }] }); const f = await h.getFile(); if (/\.kapimockup$/i.test(f.name)) APP.handle = h; await KM.io.openFile(f); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (window.showOpenFilePicker) { try { const [h] = await showOpenFilePicker({ types: [{ description: 'CappyMockup', accept: { 'application/octet-stream': KM.io.accept.split(',') } }] }); const f = await h.getFile(); if (/\.(?:cappy|kapi)mockup$/i.test(f.name)) APP.handle = h; await KM.io.openFile(f); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const i = document.createElement('input'); i.type = 'file'; i.accept = KM.io.accept; i.onchange = () => { if (i.files[0]) KM.io.openFile(i.files[0]); }; i.click();
 };
 let saveT = 0;

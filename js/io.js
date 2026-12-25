@@ -1,4 +1,4 @@
-/* KapiMockup · eksport i import: obrazy, PDF, Word, PowerPoint, prototyp HTML, kod HTML+CSS, draw.io, Excalidraw, Markdown, druk */
+/* CappyMockup · eksport i import: obrazy, PDF, Word, PowerPoint, prototyp HTML, kod HTML+CSS, draw.io, Excalidraw, Markdown, druk */
 'use strict';
 (function () {
 const { t, esc, xesc, color, num, geo, jsAttr, jsVal, download, safeName, readFileAs } = KM;
@@ -47,7 +47,7 @@ main{flex:1;display:flex;align-items:center;justify-content:center;padding:14px;
 body.flash .hot{outline:2px solid #f59e0b;background:rgba(250,204,21,.3)}.msg{position:absolute;left:50%;top:10%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s}.msg.on{opacity:1}
 footer{text-align:center;font-size:12px;color:#64748b;padding:4px}@keyframes in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
 ${css}
-</style></head><body><header><b>▶ ${esc(P.title)}</b><button id="bk">← ${t('Wstecz', 'Back')}</button><select id="sel">${P.screens.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></header><main>${parts}</main><footer>${t('Kliknij elementy makiety. Kliknięcie w puste miejsce pokaże obszary klikalne.', 'Click the mockup elements. Clicking an empty area highlights the clickable areas.')} · KapiMockup · © 2026 CappySoft.pl</footer>
+</style></head><body><header><b>▶ ${esc(P.title)}</b><button id="bk">← ${t('Wstecz', 'Back')}</button><select id="sel">${P.screens.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></header><main>${parts}</main><footer>${t('Kliknij elementy makiety. Kliknięcie w puste miejsce pokaże obszary klikalne.', 'Click the mockup elements. Clicking an empty area highlights the clickable areas.')} · CappyMockup · © 2026 CappySoft.pl</footer>
 <script>var hist=[],cur=null,mt=0;function show(id,push){var el=document.getElementById(id);if(!el)return;if(cur&&push)hist.push(cur);document.querySelectorAll('.scr').forEach(function(s){s.classList.toggle('on',s===el)});document.querySelectorAll('.shown').forEach(function(x){x.classList.remove('shown')});cur=id;document.getElementById('sel').value=id;location.hash=id;}
 function act(a){var k=a.dataset.act,v=a.dataset.v||'';if(k==='url'){if(/^https?:\\/\\//i.test(v))window.open(v,'_blank','noopener');}else if(k==='msg'){var m=document.querySelector('.scr.on .msg');m.textContent=v;m.classList.add('on');clearTimeout(mt);mt=setTimeout(function(){m.classList.remove('on')},2200);}else if(k==='toggle'){var x=document.getElementById('h_'+v);if(x)x.classList.toggle('shown');}}
 document.addEventListener('click',function(e){var a=e.target.closest('.hot');if(a){e.preventDefault();if(a.dataset.act)return act(a);var g=a.dataset.go;if(g==='@back'){if(hist.length)show(hist.pop(),false);}else if(g)show(g,true);return;}if(e.target.closest('.wrap')){document.body.classList.add('flash');setTimeout(function(){document.body.classList.remove('flash')},500);}});
@@ -138,11 +138,11 @@ nav.switch{position:sticky;top:0;z-index:5;background:#fff;padding:8px 14px;bord
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${H(P.title)}</title>
-  <!-- Kod wygenerowany przez KapiMockup (CappySoft.pl). Każdy element ma pozycję bezwzględną – dobry punkt wyjścia do własnego układu (flexbox / grid). -->
+  <!-- Kod wygenerowany przez CappyMockup (CappySoft.pl). Każdy element ma pozycję bezwzględną – dobry punkt wyjścia do własnego układu (flexbox / grid). -->
   <style>
 ${css}
 .el.click{cursor:pointer;z-index:2}.say{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 18px;border-radius:12px;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,.3);z-index:9}
-/* efekty elementów klikalnych (z KapiMockup: podświetlenie i własny CSS) */
+/* efekty elementów klikalnych (z CappyMockup: podświetlenie i własny CSS) */
 ${fxc}
   </style>
 </head>
@@ -175,7 +175,7 @@ IO.toDrawio = () => {
   let id = 2; const cells = [];
   for (const sc of KM.P.screens.map(geo)) { const fb = KM.frameBox(sc); cells.push(`<mxCell id="${id++}" value="${dval(sc.name)}" style="rounded=${sc.device === 'phone' || sc.device === 'tablet' ? 1 : 0};arcSize=6;whiteSpace=wrap;html=1;fillColor=${color(sc.bg, '#ffffff')};strokeColor=#334155;verticalAlign=top;labelPosition=center;verticalLabelPosition=top;align=left;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="${sc.x}" y="${sc.y}" width="${sc.w}" height="${sc.h}" as="geometry"/></mxCell>`); void fb; }
   for (const e of KM.P.els.map(geo)) { const st = (DS[e.type] || (() => `rounded=1;whiteSpace=wrap;html=1;fillColor=${color(e.p.fill, '#ffffff')};strokeColor=${color(e.p.stroke, '#94a3b8')};`))(e); cells.push(`<mxCell id="${id++}" value="${dval(dlabel(e))}" style="${st}" vertex="1" parent="1"><mxGeometry x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" as="geometry"/></mxCell>`); }
-  return `<mxfile host="KapiMockup" agent="KapiMockup – CappySoft.pl"><diagram id="km" name="${xesc(KM.P.title)}"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>\n`;
+  return `<mxfile host="CappyMockup" agent="CappyMockup – CappySoft.pl"><diagram id="km" name="${xesc(KM.P.title)}"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>\n`;
 };
 
 /* ============ Excalidraw ============ */
@@ -199,7 +199,7 @@ IO.toExcalidraw = () => {
 
 /* ============ Word i PowerPoint ============ */
 IO.toDocx = async (o = {}) => {
-  const blocks = [{ k: 'h1', text: KM.P.title }, { k: 'p', text: `${t('Ekranów', 'Screens')}: ${KM.P.screens.length}. ${t('Przygotowano w KapiMockup.', 'Made with KapiMockup.')}` }];
+  const blocks = [{ k: 'h1', text: KM.P.title }, { k: 'p', text: `${t('Ekranów', 'Screens')}: ${KM.P.screens.length}. ${t('Przygotowano w CappyMockup.', 'Made with CappyMockup.')}` }];
   for (const [i, sc] of scrList({ what: 'all' }).entries()) {
     if (i) blocks.push({ k: 'pb' }); blocks.push({ k: 'h2', text: `${i + 1}. ${nameOf(sc)}` });
     const c = await IO.canvas(sc, { scale: 2, mono: o.mono, frame: o.frame }); blocks.push({ k: 'img', png: await O().pngBytes(c), w: c.width / 2, h: c.height / 2 });
@@ -226,7 +226,7 @@ IO.formats = () => {
   const img = (ext, type, q) => async o => { const L = scrList(o); for (const [i, sc] of L.entries()) { const c = await IO.canvas(sc, o); const blob = type === 'bmp' ? O().bmp(c) : await O().blob(c, type, q ? o.quality : undefined); download(`${nm}${L.length > 1 ? '-' + safeName(nameOf(sc)) : sc ? '-' + safeName(sc.name) : ''}.${ext}`, blob); } };
   const IMG = ['what', 'scale', 'frame', 'title'];
   return [
-    { id: 'kmk', grp: 'proj', icon: '🦫', name: t('Projekt KapiMockup', 'KapiMockup project'), ext: KM.EXT, run: () => KM.app.save() },
+    { id: 'kmk', grp: 'proj', icon: '🦫', name: t('Projekt CappyMockup', 'CappyMockup project'), ext: KM.EXT, run: () => KM.app.save() },
     { id: 'png', grp: 'img', icon: '🖼️', name: 'PNG', ext: '.png', opts: IMG.concat('transparent'), run: img('png', 'image/png') },
     { id: 'jpg', grp: 'img', icon: '📷', name: 'JPG', ext: '.jpg', opts: IMG.concat('quality'), run: img('jpg', 'image/jpeg', true) },
     { id: 'webp', grp: 'img', icon: '🌐', name: 'WebP', ext: '.webp', opts: IMG.concat('quality'), run: img('webp', 'image/webp', true) },
@@ -242,7 +242,7 @@ IO.formats = () => {
     { id: 'excal', grp: 'other', icon: '✏️', name: 'Excalidraw', ext: '.excalidraw', run: () => download(`${nm}.excalidraw`, IO.toExcalidraw(), 'application/json') },
   ];
 };
-IO.accept = [KM.EXT, '.kapimockup', '.json', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'].join(',');
+IO.accept = [KM.EXT, '.cappymockup', '.KapiMockup', '.kapimockup', '.json', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'].join(',');
 
 /* ============ import ============ */
 IO.insertImage = async (file, at) => {
@@ -271,7 +271,7 @@ IO.print = (o = {}) => {
   const [PW, PH] = land ? [paper[1], paper[0]] : paper; const ink = o.mono ? '#000' : '#0f766e';
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   const d = f.contentDocument; d.open();
-  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KM.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif;color:#000}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden}section:last-child{break-after:auto;page-break-after:auto}h2{font-size:13pt;margin:0 0 2mm;color:${ink}}.d{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}.d svg{max-width:100%;max-height:100%;width:auto;height:auto}.n{font-size:9.5pt;margin:2mm 0 0;white-space:pre-wrap}.n li{margin:0}footer{font-size:7.5pt;color:#64748b;text-align:right}</style></head><body>${L.map((sc, i) => `<section>${o.title !== false ? `<h2>${esc(KM.P.title)}${sc ? ' – ' + esc(sc.name) : ''}</h2>` : ''}<div class="d">${svgs[i]}</div>${o.notes && sc && (sc.notes || interactions(sc).length) ? `<div class="n">${sc.notes ? esc(sc.notes) : ''}${interactions(sc).length ? `<ul>${interactions(sc).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}<footer>KapiMockup · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KM.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif;color:#000}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden}section:last-child{break-after:auto;page-break-after:auto}h2{font-size:13pt;margin:0 0 2mm;color:${ink}}.d{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}.d svg{max-width:100%;max-height:100%;width:auto;height:auto}.n{font-size:9.5pt;margin:2mm 0 0;white-space:pre-wrap}.n li{margin:0}footer{font-size:7.5pt;color:#64748b;text-align:right}</style></head><body>${L.map((sc, i) => `<section>${o.title !== false ? `<h2>${esc(KM.P.title)}${sc ? ' – ' + esc(sc.name) : ''}</h2>` : ''}<div class="d">${svgs[i]}</div>${o.notes && sc && (sc.notes || interactions(sc).length) ? `<div class="n">${sc.notes ? esc(sc.notes) : ''}${interactions(sc).length ? `<ul>${interactions(sc).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}<footer>CappyMockup · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
   d.close(); setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 400);
 };
 IO.copyImage = async () => { try { const c = await IO.canvas(KM.ed.targetScreen(), { scale: 2 }); const blob = await O().blob(c, 'image/png'); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); KM.ui.toast('📋 ' + t('Obraz ekranu skopiowany', 'Screen image copied')); } catch (e) { KM.ui.toast('⛔ ' + t('Przeglądarka nie pozwoliła skopiować obrazu.', 'The browser did not allow copying the image.'), 'err'); } };

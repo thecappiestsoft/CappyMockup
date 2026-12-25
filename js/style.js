@@ -1,4 +1,4 @@
-/* KapiMockup · style rysowania (szkic odręczny, czysty szkielet, kolorowy, druk) i ikony */
+/* CappyMockup · style rysowania (szkic odręczny, czysty szkielet, kolorowy, druk) i ikony */
 'use strict';
 (function () {
 const { esc, color, wrap, measure, FONT } = KM;

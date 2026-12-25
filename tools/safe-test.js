@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* node tools/safe-test.js   Dane z pliku, pamięci przeglądarki i adresu nie mogą stać się kodem: ani w aplikacji, ani w eksportach.
-   Chrome lub Edge, bez internetu. Znacznik w danych próbuje tylko ustawić zmienną window.__zle. PLIK=dist/KapiMockup.html sprawdza wersję w jednym pliku. */
+   Chrome lub Edge, bez internetu. Znacznik w danych próbuje tylko ustawić zmienną window.__zle. PLIK=dist/CappyMockup.html sprawdza wersję w jednym pliku. */
 'use strict';
 const path = require('path'), { run, wait } = require('./browser.js'), ROOT = path.join(__dirname, '..');
 const J = JSON.stringify, FILE = process.env.PLIK || 'index.html';
@@ -32,7 +32,7 @@ const tour = T => T.ev(`(async()=>{window.__zle=0;const w=ms=>new Promise(r=>set
  await act('PowerPoint',async()=>{for(const [k,v] of Object.entries(await KM.readZip(await (await KM.io.toPptx({})).arrayBuffer())))if(/\\.xml$/.test(k))xml('PPTX '+k,new TextDecoder().decode(v))});
  if(/<(img|svg)/i.test(KM.io.toMarkdown()))out.push('Markdown');JSON.parse(KM.io.toExcalidraw());return [...new Set(out)]})()`);
 const quiet = async (T, ok, what) => { const r = await tour(T); ok(!r.length, what + (r.length ? ' | uruchomiło się lub popsuło: ' + r.join(', ').slice(0, 500) : '')); };
-const file = (T, o) => T.ev(`KM.io.openFile(new File([typeof ${o}==='string'?${o}:JSON.stringify(${o})],'x.KapiMockup'))`);
+const file = (T, o) => T.ev(`KM.io.openFile(new File([typeof ${o}==='string'?${o}:JSON.stringify(${o})],'x.CappyMockup'))`);
 
 run(ROOT, {
   async plik(b, ok) {

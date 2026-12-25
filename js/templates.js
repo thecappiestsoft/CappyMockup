@@ -1,4 +1,4 @@
-/* KapiMockup · gotowe przykłady makiet */
+/* CappyMockup · gotowe przykłady makiet */
 'use strict';
 (function () {
 const { t } = KM;

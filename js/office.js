@@ -1,3 +1,3 @@
-/* KapiMockup · pliki biurowe, PDF, obrazy i druk: podłączenie modułu KapiOffice (js/kapi-office.js) */
+/* CappyMockup · pliki biurowe, PDF, obrazy i druk: podłączenie modułu CappyOffice (js/kapi-office.js) */
 'use strict';
-KM.office = KapiOffice.create({ app: 'KapiMockup', lang: () => KM.lang });
+KM.office = CappyOffice.create({ app: 'CappyMockup', lang: () => KM.lang });

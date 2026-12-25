@@ -1,4 +1,4 @@
-/* KapiMockup · edytor: widok, zaznaczanie, przesuwanie z prowadnicami, zmiana rozmiaru, edycja tekstu, schowek */
+/* CappyMockup · edytor: widok, zaznaczanie, przesuwanie z prowadnicami, zmiana rozmiaru, edycja tekstu, schowek */
 'use strict';
 (function () {
 const { t, $, clamp, F } = KM;

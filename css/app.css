@@ -1,4 +1,4 @@
-/* KapiMockup · wygląd aplikacji */
+/* CappyMockup · wygląd aplikacji */
 :root {
   --bg: #eef1f8; --panel: #ffffff; --panel2: #f8fafc; --line: #e2e8f0; --line2: #cbd5e1; --text: #1e293b; --muted: #64748b; --pri: #0f766e; --pri2: #14b8a6; --pri-soft: #f0fdfa; --ok: #16a34a; --warn: #d97706; --err: #dc2626;
   --paper: #ffffff; --grid: #cbd5e1; --shadow: 0 10px 30px rgba(15, 23, 42, .12), 0 2px 6px rgba(15, 23, 42, .06); --r: 10px;
@@ -239,7 +239,7 @@ body.dark .st-mod em { color: color-mix(in srgb, var(--mc) 55%, white); }
 
 /* ---- osadzenie i małe ekrany ---- */
 body.embed .tb-menus [data-menu="help"], body.embed #newBtn { display: none; }
-/* ====== KapiMockup ====== */
+/* ====== CappyMockup ====== */
 .stage { background-color: #e9edf3; background-image: radial-gradient(#c5ccd8 1px, transparent 1.2px); }
 body.dark .stage { background-color: #0b1220; background-image: radial-gradient(#1f2a3d 1px, transparent 1.2px); }
 .stage.nogrid { background-image: none; }

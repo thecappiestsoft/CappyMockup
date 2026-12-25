@@ -1,12 +1,12 @@
-# 🦫 KapiMockup
+# 🦫 CappyMockup
 
-🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiMockup na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimockup/)
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyMockup na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimockup/)
 
 **Projektant makiet aplikacji mobilnych, stron WWW i programów, działający w przeglądarce.** Przeciągasz na ekran przyciski, pola, menu i karty, łączysz ekrany, a potem klikasz **▶ Podgląd** i testujesz prototyp jak prawdziwą aplikację. Gotowy projekt wyeksportujesz do obrazu, PDF, Worda, PowerPointa, klikalnej strony HTML albo **kodu HTML + CSS**.
 
 Program działa bez instalacji i bez internetu, a pliki zostają na Twoim komputerze.
 
-👉 **Uruchom:** otwórz `index.html` albo jednoplikową wersję `dist/KapiMockup.html`.
+👉 **Uruchom:** otwórz `index.html` albo jednoplikową wersję `dist/CappyMockup.html`.
 
 ---
 
@@ -60,14 +60,14 @@ Styl zmienia się jednym kliknięciem dla całego projektu.
 
 | Rodzaj | Formaty |
 |---|---|
-| **Projekt** | `.KapiMockup` – ekrany, elementy, przejścia, styl (JSON) |
+| **Projekt** | `.CappyMockup` – ekrany, elementy, przejścia, styl (JSON) |
 | Obrazy | PNG (z przezroczystością), JPG, WebP, BMP, SVG – bieżący ekran, wszystkie ekrany albo cały obszar, z ramką urządzenia lub bez |
 | Dokumenty | **PDF** (ekran na stronę), **Word DOCX** (specyfikacja: obraz każdego ekranu, opis, lista przejść, uwagi), **PowerPoint PPTX** (slajd na ekran z opisem i przejściami), **Markdown** (specyfikacja tekstowa) |
 | Strona i kod | **Klikalny prototyp HTML** (jeden plik, działa jak aplikacja), **kod HTML + CSS** (prawdziwe znaczniki `button`, `input`, `nav`, `table`, `dialog`… z pozycjonowaniem i przełączaniem ekranów) |
-| Inne programy | **draw.io / diagrams.net** (`.drawio`, otwiera się też w KapiDiagram), **Excalidraw** (`.excalidraw`) |
+| Inne programy | **draw.io / diagrams.net** (`.drawio`, otwiera się też w CappyDiagram), **Excalidraw** (`.excalidraw`) |
 | **Druk** | 🖨️ / Ctrl+P: bieżący ekran, wszystkie albo cały obszar; papier i orientacja; ramka urządzenia; opis ekranu i lista przejść pod obrazem. Tryb **🖤 oszczędzania tuszu**: czarne linie i teksty, białe wypełnienia, bez cieni i kolorowych przycisków. Widać go od razu w podglądzie. |
 
-**Import:** `.KapiMockup` oraz obrazy (PNG, JPG, GIF, WebP, SVG, BMP) przez menu, przeciągnięcie albo wklejenie.
+**Import:** `.CappyMockup` oraz obrazy (PNG, JPG, GIF, WebP, SVG, BMP) przez menu, przeciągnięcie albo wklejenie.
 
 ## Gotowe przykłady
 - aplikacja mobilna z 3 połączonymi ekranami (logowanie → start → profil);
@@ -102,21 +102,21 @@ Styl zmienia się jednym kliknięciem dla całego projektu.
 
 Czysty JavaScript bez bibliotek i bez kroku budowania.
 
-- `js/kapi-office.js`: wspólny moduł KapiOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
+- `js/kapi-office.js`: wspólny moduł CappyOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
 - `js/util.js`: tekst, geometria, pobieranie
 - `js/style.js`: style rysowania (szkic z „drżeniem” kreski, szkielet, kolor, druk) i ikony
 - `js/comps.js`: 55 elementów, czyli ich wygląd, wartości domyślne i pola właściwości
 - `js/model.js`: projekt, ekrany i urządzenia, elementy, historia
 - `js/render.js`: ramki urządzeń, ekrany, strzałki przejść, eksport SVG
 - `js/templates.js`: przykłady
-- `js/office.js`: podłączenie KapiOffice do aplikacji
+- `js/office.js`: podłączenie CappyOffice do aplikacji
 - `js/editor.js`: widok, zaznaczanie, prowadnice, zmiana rozmiaru, edycja tekstu, schowek
 - `js/io.js`: eksporty (w tym prototyp i kod HTML+CSS), import, druk
 - `js/ui.js`: menu, paleta z miniaturami, ekrany, warstwy, właściwości, podgląd prototypu, okna
 - `js/app.js`: start, zapis i odczyt, autozapis
 - `tools/test.py`: testy w Chromium (Playwright): wszystkie elementy w 4 stylach, przykłady, mysz (paleta, przesuwanie, rozmiar, ramka, Alt), edycja, ekrany, prototyp (akcje, ukrywanie, podświetlenie, własny CSS), schowek, grupy, druk czarno-biały, wszystkie eksporty (także działanie wyeksportowanego prototypu i kodu), ponowne otwarcie, LibreOffice
 - `tools/safe-test.js`: spreparowany plik, autozapis, ustawienia i adres niczego nie uruchamiają w aplikacji ani w eksportach (podgląd, prototyp, kod HTML, SVG, draw.io), a zwykłe pliki otwierają się bez zmian (`node tools/safe-test.js`, bez bibliotek, potrzebny Chrome lub Edge)
-- `tools/bundle.js`: wersja w jednym pliku `dist/KapiMockup.html`
+- `tools/bundle.js`: wersja w jednym pliku `dist/CappyMockup.html`
 
 ```
 pip install playwright pypdf python-docx python-pptx

@@ -1,4 +1,4 @@
-/* KapiMockup · biblioteka elementów interfejsu: wygląd, domyślne wartości i pola we właściwościach */
+/* CappyMockup · biblioteka elementów interfejsu: wygląd, domyślne wartości i pola we właściwościach */
 'use strict';
 (function () {
 const { t, F } = KM;

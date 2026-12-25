@@ -1,8 +1,8 @@
-/* KapiMockup · model: projekt, ekrany (urządzenia), elementy, historia zmian */
+/* CappyMockup · model: projekt, ekrany (urządzenia), elementy, historia zmian */
 'use strict';
 (function () {
 const { t, uid, deep, plain, own, isObj, text, oneOf, safeId, color, uniqueIds, num, geo } = KM;
-KM.FORMAT = 'KapiMockup'; KM.VERSION = 1; KM.EXT = '.KapiMockup';
+KM.FORMAT = 'KapiMockup'; KM.VERSION = 1; KM.EXT = '.CappyMockup';
 
 KM.DEV = {
   phone: { w: 390, h: 844, icon: '📱', name: () => t('Telefon', 'Phone') },
@@ -57,7 +57,7 @@ const cleanEl = v => {
   return x;
 };
 KM.normalize = P => {
-  if (!P || P.format !== KM.FORMAT || !Array.isArray(P.screens) || !Array.isArray(P.els)) throw new Error(t('To nie jest plik KapiMockup.', 'This is not a KapiMockup file.'));
+  if (!P || P.format !== KM.FORMAT || !Array.isArray(P.screens) || !Array.isArray(P.els)) throw new Error(t('To nie jest plik CappyMockup.', 'This is not a CappyMockup file.'));
   const d = KM.newProject(), src = plain(P); P = Object.assign({}, d, src, { format: KM.FORMAT, version: num(src.version, KM.VERSION) });
   P.title = text(P.title, d.title); P.style = oneOf(P.style, Object.keys(KM.STYLES), 'clean'); P.accent = color(P.accent, d.accent); P.grid = num(P.grid, 8, 2, 64); flags(P, 'snap', 'showLinks', 'showHidden'); P.start = safeId(P.start);
   P.view = isObj(P.view) && ['x', 'y', 'z'].every(k => typeof P.view[k] === 'number') && P.view.z > 0 ? P.view : null;

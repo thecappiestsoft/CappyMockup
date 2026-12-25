@@ -1,4 +1,4 @@
-"""Testy KapiMockup w prawdziwej przeglądarce (Playwright + Chromium).
+"""Testy CappyMockup w prawdziwej przeglądarce (Playwright + Chromium).
 Użycie: python3 tools/test.py [--out katalog]
 Sprawdza: wszystkie elementy w każdym stylu, przykłady, mysz (dodawanie z palety, przesuwanie, zmiana rozmiaru,
 zaznaczanie ramką, kopiowanie z Alt), edycję tekstu, ekrany, prototyp (przejścia), schowek, grupy, druk czarno-biały,
@@ -110,7 +110,7 @@ with sync_playwright() as p:
     n0 = E("return KM.P.screens.length;"); pg.select_option('#insp [data-link]', '@new'); r = E(f"return [KM.P.screens.length, !!KM.scr(KM.el('{av}').link)];"); ok(r == [n0 + 1, True], f'akcja „nowy ekran” tworzy i łączy ekran {r}')
     C2 = E("return KM.io.toCode();"); ok(f'#el_{av}:hover' in C2 and 'rotate(-3deg)' in C2 and 'function toggle' in C2, 'kod HTML+CSS: efekty, własny CSS i akcje')
     P2 = E("return KM.io.toPrototype();"); ok('data-act="toggle"' in P2 and 'data-act="msg"' in P2 and ':hover{' in P2, 'prototyp HTML: akcje i efekty')
-    E("KM.app.loadProject(JSON.parse(window.__keep), 'x.KapiMockup'); await new Promise(r => setTimeout(r, 80));")
+    E("KM.app.loadProject(JSON.parse(window.__keep), 'x.CappyMockup'); await new Promise(r => setTimeout(r, 80));")
     print('5. Schowek, grupy, warstwy, blokada')
     E("KM.ed.select([KM.P.els.find(e => e.type === 'input').id]); KM.ed.copy(); KM.ed.curScr = KM.P.screens[1].id; KM.ed.paste();")
     r = E("return KM.elsOf(KM.P.screens[1]).some(e => e.type === 'input');"); ok(r, 'wklejenie na inny ekran w tym samym miejscu')
@@ -152,8 +152,8 @@ with sync_playwright() as p:
 
     print('8. Otwieranie projektu i wstawianie obrazu')
     with open(files['kmk'], 'rb') as fh: data = list(fh.read())
-    r = E(f"KM.app.newProject(null, 'browser'); const f = new File([new Uint8Array({json.dumps(data)})], 'x.KapiMockup'); await KM.io.openFile(f); return [KM.P.screens.length, KM.P.els.length, KM.P.els.filter(e => e.link).length];")
-    ok(r[0] == 3 and r[1] > 30 and r[2] == 3, f'ponowne otwarcie .KapiMockup {r}')
+    r = E(f"KM.app.newProject(null, 'browser'); const f = new File([new Uint8Array({json.dumps(data)})], 'x.CappyMockup'); await KM.io.openFile(f); return [KM.P.screens.length, KM.P.els.length, KM.P.els.filter(e => e.link).length];")
+    ok(r[0] == 3 and r[1] > 30 and r[2] == 3, f'ponowne otwarcie .CappyMockup {r}')
     with open(files['png'], 'rb') as fh: data = list(fh.read())
     r = E(f"const n = KM.P.els.length; const f = new File([new Uint8Array({json.dumps(data)})], 'ekran.png', {{ type: 'image/png' }}); await KM.io.openFile(f); return [KM.P.els.length - n, KM.P.els.at(-1).type, /^data:image\\/png/.test(KM.P.els.at(-1).p.src)];")
     ok(r == [1, 'image', True], f'wstawienie obrazu z pliku {r}')
