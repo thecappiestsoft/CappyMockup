@@ -1,6 +1,6 @@
 # 🦫 CappyMockup
 
-🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyMockup na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimockup/)
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyMockup na CappySoft.pl](https://cappysoft.pl/2026/12/18/cappymockup/)
 
 **Projektant makiet aplikacji mobilnych, stron WWW i programów, działający w przeglądarce.** Przeciągasz na ekran przyciski, pola, menu i karty, łączysz ekrany, a potem klikasz **▶ Podgląd** i testujesz prototyp jak prawdziwą aplikację. Gotowy projekt wyeksportujesz do obrazu, PDF, Worda, PowerPointa, klikalnej strony HTML albo **kodu HTML + CSS**.
 
