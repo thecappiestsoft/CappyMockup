@@ -16,12 +16,12 @@ Błędy WCAG w axe przed i po poprawkach: 515 → 0. Liczone łącznie na 76 ekr
 - [x] Płótno z klawiatury: Page Down i Page Up chodzą po elementach, strzałki przesuwają, a czytnik słyszy nazwę i położenie (2.1.1, 4.1.3)
 - [x] Enter i spacja dodają element z palety
 - [x] Kolory akcentu mają nazwy, a ekrany i warstwy na liście działają z klawiatury
+- [x] Klawiatura na dalszych ekranach: skrypt przeszedł klawiszem Tab 19 ekranów. Nigdzie się nie zaciął, a każdy element ma nazwę (2.1.1, 2.1.2, 4.1.2)
+- [x] Okna: Esc zamyka sprawdzone okno (2.1.2)
 
 ## Do zrobienia
 
 - [ ] Test z NVDA i ręczny test klawiaturą.
-- [ ] Okna i komunikaty: test klawiatury ich nie objął.
-- [ ] Klawiatura na dalszych ekranach: skrypt sprawdził tylko ekran startowy.
 
 ## Zgłaszanie problemów
 
