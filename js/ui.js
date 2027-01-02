@@ -30,7 +30,7 @@ UI.confirm = (title, msg, cb, okLbl) => { const m = UI.modal(`<div class="mh">${
 UI.renderTop = () => {
   $('#title').value = KM.P.title; $('#title').style.width = Math.max(140, Math.min(280, KM.measure(KM.P.title, 15, true) + 30)) + 'px'; $('#langBtn').textContent = KM.lang.toUpperCase();
   $$('[data-l]').forEach(el => { const [pl, en] = el.dataset.l.split('|'); if (el.dataset.lt === 'title') el.title = t(pl, en); else if (el.dataset.lt === 'ph') el.placeholder = t(pl, en); else el.textContent = t(pl, en); });
-  $('#undoBtn').disabled = !KM.hist.undo.length; $('#redoBtn').disabled = !KM.hist.redo.length; document.title = `${KM.P.title} – CappyMockup`;
+  $('#undoBtn').disabled = !KM.hist.undo.length; $('#redoBtn').disabled = !KM.hist.redo.length; KM.tytul();
 };
 UI.undo = () => { if (KM.undo()) { KM.render(); KM.dirty(); } };
 UI.redo = () => { if (KM.redo()) { KM.render(); KM.dirty(); } };
